@@ -95,9 +95,13 @@
         {#if open}
             <div
                 transition:fly={{ y: 12, duration: 180 }}
-                class="fixed left-1/2 top-1/2 z-60 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-6 shadow-lg max-h-[80vh] overflow-y-auto"
+                class="fixed left-1/2 top-1/2 z-60 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 flex max-h-[80dvh] flex-col overflow-hidden rounded-xl bg-white shadow-lg"
             >
+                <!-- Scroll inside Dialog.Content, not on the wrapper: bits-ui sets
+                     pointer-events: none on the body while open and only restores it
+                     on the content, so a scrolling wrapper can't be touch-scrolled. -->
                 <Dialog.Content
+                    class="min-h-0 overflow-y-auto overscroll-contain p-6"
                     escapeKeydownBehavior={allowManualClose
                         ? "close"
                         : "ignore"}
