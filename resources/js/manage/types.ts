@@ -136,6 +136,33 @@ export type EntryTeam = Entry & { competitors: Entry[] };
 /** Whether a competition's Entry form is taking entries */
 export type EntryFormState = "off" | "scheduled" | "open" | "closed";
 
+export type OnlineEntryStatus = "draft" | "sent" | "sent_back" | "accepted" | "declined" | "withdrawn";
+
+/** A club, team or competitor in an Online entry (App\Services\OnlineEntries\EntryContent) */
+export type EntryItem = {
+    /** Made in the browser, and never changed */
+    id: string;
+    kind: "club" | "team" | "competitor";
+    name: string;
+    leagues: number[];
+    /** By speed event id. PHP sends none as [] */
+    seeds: Record<number, string>;
+    children: EntryItem[];
+};
+
+/** What an Entry form asks for */
+export type EntryFormShape = {
+    /** The kinds of item, from the top down */
+    levels: EntryItem["kind"][];
+    /** Empty when they aren't asked for */
+    leagues: { id: number; name: string }[];
+    /** Seed times asked for, and the kind of item each is for */
+    events: { id: number; name: string; kind: EntryItem["kind"] }[];
+    /** In words, in UK time */
+    closes: string | null;
+    status: EntryFormState;
+};
+
 export type EntryClub = { id: number; name: string; teams: EntryTeam[] };
 
 /** A competition's league, with how many teams and competitors are in it */

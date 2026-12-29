@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Entries\SaveEntryFormRequest;
 use App\Models\Competition;
 use App\Models\EntryForm;
+use App\Services\OnlineEntries\EntryContent;
 use Inertia\Inertia;
 
 /**
@@ -32,7 +33,23 @@ class EntryFormController extends Controller
             // reloaded on its own to generate another
             'newCode' => EntryForm::generateCode(),
             'usesSeeds' => (bool) $comp->use_seeds,
+            // who enters can't change under entries already being filled in
+            'started' => $comp->onlineEntries()->exists(),
+            'previewUrl' => $form->exists ? route('manage.competitions.entry_form.preview', $comp) : null,
             'hasLeagues' => $comp->getLeagues()->exists(),
+        ]);
+    }
+
+    /** The saved form as an Entrant fills it in, with nothing kept */
+    public function preview(Competition $comp)
+    {
+        $form = $comp->entryForm ?? abort(404);
+
+        return Inertia::render('Manage/Entering/Edit', [
+            ...MyEntriesController::formProps($form, $comp),
+            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'canEdit' => true, 'canWithdraw' => false, 'unsentChanges' => false, 'sentAt' => null],
+            'items' => (new EntryContent($form, $comp))->blank(),
+            'preview' => true,
         ]);
     }
 

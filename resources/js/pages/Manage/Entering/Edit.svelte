@@ -1,0 +1,284 @@
+<!--
+    An Online entry (manage.my_entries.show): filled in and sent by whoever's entering, saving as they go, or
+    read once it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
+-->
+<script lang="ts">
+    import { destroy, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
+    import { confirm } from "@/lib/confirm";
+    import { shortDate } from "@/lib/dates";
+    import { toastError } from "@/lib/toast.svelte";
+    import Alert from "@/manage/components/Alert.svelte";
+    import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
+    import EntryItemFields from "@/manage/entries/EntryItemFields.svelte";
+    import EntryItemList from "@/manage/entries/EntryItemList.svelte";
+    import { editable, KIND_LABEL, newItem } from "@/manage/entries/items";
+    import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
+    import type { EntryFormShape, EntryItem, OnlineEntryStatus } from "@/manage/types";
+    import { entry_form } from "@/routes/manage/competitions";
+    import { index } from "@/routes/manage/my_entries";
+    import { Link, router, useHttp } from "@inertiajs/svelte";
+    import { onDestroy, tick } from "svelte";
+
+    let {
+        competition,
+        form,
+        entry,
+        items: saved,
+        preview,
+    }: {
+        competition: { id: number; name: string; when: string; where: string; url: string };
+        form: EntryFormShape;
+        entry: {
+            id: string;
+            status: OnlineEntryStatus;
+            /** From the Organiser, while it's sent back */
+            note: string | null;
+            canEdit: boolean;
+            canWithdraw: boolean;
+            unsentChanges: boolean;
+            sentAt: string | null;
+        };
+        items: EntryItem[];
+        preview: boolean;
+    } = $props();
+
+    // The page's own copy: the props that come back from a save shouldn't undo typing since
+    // svelte-ignore state_referenced_locally
+    let items = $state(editable(saved));
+    let errors = $state<Record<string, string>>({});
+    let confirmed = $state(false);
+    let sending = $state(false);
+
+    // Saving as they go: a second after the last change, one save at a time, and again if more has changed since
+
+    // svelte-ignore state_referenced_locally
+    let savedText = $state(JSON.stringify(editable(saved)));
+    const text = $derived(JSON.stringify(items));
+    const dirty = $derived(!preview && entry.canEdit && text !== savedText);
+    let changed = $state(false);
+    let failed = $state(false);
+
+    const http = useHttp().transform(() => ({ items: $state.snapshot(items) }));
+    let saving = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    $effect(() => {
+        text; // each change starts the wait again
+        if (!dirty) return;
+        changed = true;
+        clearTimeout(timer);
+        timer = setTimeout(save, 1000);
+    });
+
+    onDestroy(() => clearTimeout(timer));
+
+    async function save() {
+        // sending carries everything itself, and a save already going is followed by another
+        if (saving || sending || !dirty) return;
+
+        const sent = text;
+        saving = true;
+        try {
+            await http.put(update(entry.id).url);
+            savedText = sent;
+            failed = false;
+        } catch {
+            failed = true;
+        } finally {
+            saving = false;
+        }
+
+        if (dirty) {
+            clearTimeout(timer);
+            timer = setTimeout(save, failed ? 5000 : 1000);
+        }
+    }
+
+    const saveState = $derived(failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
+    const hasUnsent = $derived(entry.sentAt !== null && entry.status !== "withdrawn" && (changed || entry.unsentChanges));
+
+    async function addItem() {
+        const added = newItem(form.levels[0]);
+        items.push(added);
+        await tick();
+        document.getElementById(`${added.id}-name`)?.focus();
+    }
+
+    async function showErrors(found: Record<string, string>) {
+        errors = found;
+        const count = Object.keys(found).length;
+        toastError("Not sent yet", count === 1 ? "There's something to put right." : `There are ${count} things to put right.`);
+        await tick();
+        document.getElementById(Object.keys(found)[0].replaceAll(".", "-"))?.focus();
+    }
+
+    function submit(event: SubmitEvent) {
+        event.preventDefault();
+        if (preview || sending) return;
+
+        clearTimeout(timer);
+        const sent = text;
+        router.post(
+            send(entry.id),
+            { items: $state.snapshot(items), confirmed },
+            {
+                onStart: () => (sending = true),
+                onSuccess: () => {
+                    savedText = sent;
+                    errors = {};
+                    changed = false;
+                    confirmed = false;
+                },
+                onError: showErrors,
+                onFinish: () => {
+                    sending = false;
+                    // anything it didn't take is still a draft to save
+                    if (dirty) timer = setTimeout(save, 1000);
+                },
+            },
+        );
+    }
+
+    async function withdrawEntry() {
+        const ok = await confirm({
+            title: "Withdraw your entry?",
+            description:
+                entry.status === "accepted"
+                    ? "The Organiser will be told you no longer want to take part."
+                    : "The Organiser won't be able to accept it. You can send it again until entries close.",
+            confirmLabel: "Withdraw",
+            confirmVariant: "danger",
+        });
+        if (ok) router.post(withdraw(entry.id));
+    }
+
+    async function discard() {
+        const ok = await confirm({
+            title: "Discard your changes?",
+            description: "This goes back to what you last sent.",
+            confirmLabel: "Discard changes",
+            confirmVariant: "danger",
+        });
+        if (!ok) return;
+        clearTimeout(timer);
+        sending = true; // no saving the old text over it
+        router.post(
+            revert(entry.id),
+            {},
+            {
+                onSuccess: () => {
+                    items = editable(saved);
+                    savedText = JSON.stringify(items);
+                    errors = {};
+                    changed = false;
+                },
+                onFinish: () => (sending = false),
+            },
+        );
+    }
+
+    async function deleteDraft() {
+        const ok = await confirm({
+            title: "Delete this draft?",
+            description: "It hasn't been sent, so the Organiser won't know about it. It can't be undone.",
+            confirmLabel: "Delete draft",
+            confirmVariant: "danger",
+        });
+        if (!ok) return;
+        clearTimeout(timer);
+        router.delete(destroy(entry.id));
+    }
+</script>
+
+<svelte:head>
+    <title>{preview ? "Preview" : "Your entry"} - {competition.name} - Scoring.Events</title>
+</svelte:head>
+
+<UnsavedChanges {dirty} />
+
+<div class="mx-auto max-w-2xl">
+    <Link href={preview ? entry_form(competition.id) : index()} class="v2-link-muted text-sm">← {preview ? "Entry form" : "My entries"}</Link>
+    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 class="text-[1.75rem] leading-[1.1] font-extrabold wrap-anywhere uppercase">{competition.name}</h1>
+        {#if !preview}<OnlineEntryBadge status={entry.status} />{/if}
+    </div>
+    <p class="mt-2 text-v2-muted">
+        {shortDate(competition.when)} · {competition.where}
+        {#if !preview}· <a href={competition.url} class="v2-link-inline">About entering</a>{/if}
+    </p>
+
+    <div class="mt-5 flex flex-col gap-3">
+        {#if preview}
+            <Alert tone="info" title="Preview">This is what people fill in. Nothing you type here is kept.</Alert>
+        {:else}
+            {#if entry.status === "sent_back"}
+                <Alert tone="warning" title="The Organiser asked for changes">{entry.note ?? "Change your entry, then send it again."}</Alert>
+            {:else if entry.status === "sent"}
+                <Alert tone="success" title="Sent {entry.sentAt}">You're not in the competition until the Organiser accepts it.</Alert>
+            {:else if entry.status === "declined"}
+                <Alert tone="danger" title="Declined">Contact the Organiser if you have questions.</Alert>
+            {:else if entry.status === "withdrawn"}
+                <Alert tone="info" title="Withdrawn">{entry.canEdit ? "You can send it again until entries close." : ""}</Alert>
+            {/if}
+            {#if hasUnsent && entry.canEdit}
+                <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
+            {/if}
+            {#if !entry.canEdit && entry.status !== "declined"}
+                <Alert tone="info">Entries aren't open, so this can't be changed. Contact the Organiser about changes.</Alert>
+            {/if}
+        {/if}
+    </div>
+
+    {#if entry.canEdit}
+        <form class="mt-8" onsubmit={submit} novalidate>
+            <div class="flex flex-col gap-4">
+                {#each items as item, i (item.id)}
+                    <EntryItemFields
+                        {item}
+                        {form}
+                        {errors}
+                        number={i + 1}
+                        onremove={item.kind !== "club" && items.length > 1 ? () => items.splice(i, 1) : undefined}
+                    />
+                {/each}
+            </div>
+            {#if errors.items}<p class="v2-error mt-3" role="alert">{errors.items}</p>{/if}
+            {#if form.levels[0] !== "club"}
+                <button type="button" id="items" class="v2-btn mt-4" onclick={addItem}>Add {KIND_LABEL[form.levels[0]].toLowerCase()}</button>
+            {/if}
+
+            <div class="mt-10 border-t border-v2-border pt-6">
+                <label class="v2-check items-start">
+                    <input id="confirmed" type="checkbox" bind:checked={confirmed} class="mt-[0.2rem] shrink-0" aria-describedby={errors.confirmed ? "confirmed-error" : undefined} />
+                    <span>
+                        Everyone named here knows I'm sharing their details, and that their names are published with the results. For
+                        anyone under 18, a parent or guardian has agreed.
+                    </span>
+                </label>
+                {#if errors.confirmed}<p id="confirmed-error" class="v2-error mt-2" role="alert">{errors.confirmed}</p>{/if}
+
+                <div class="mt-6 flex flex-wrap items-center gap-4">
+                    <button type="submit" class="v2-btn v2-btn-primary" disabled={preview || sending}>{entry.sentAt ? "Send again" : "Send entry"}</button>
+                    <span class="text-sm font-semibold text-v2-muted" role="status">{saveState}</span>
+                </div>
+                {#if form.closes && form.status === "open"}<p class="mt-3 text-sm text-v2-muted">You can change it until {form.closes} (UK time).</p>{/if}
+            </div>
+        </form>
+    {:else}
+        <div class="mt-8"><EntryItemList {items} {form} /></div>
+    {/if}
+
+    {#if !preview}
+        <div class="mt-8 flex flex-wrap gap-2">
+            {#if hasUnsent && entry.canEdit}
+                <button type="button" class="v2-btn v2-btn-sm" onclick={discard}>Discard changes</button>
+            {/if}
+            {#if entry.canWithdraw}
+                <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={withdrawEntry}>Withdraw entry</button>
+            {/if}
+            {#if entry.status === "draft"}
+                <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={deleteDraft}>Delete draft</button>
+            {/if}
+        </div>
+    {/if}
+</div>

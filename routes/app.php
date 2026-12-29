@@ -58,7 +58,21 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
 
     // Every account, Basic ones included: entering competitions, and their own account
     Route::middleware('auth')->group(function () {
-        Route::get('/my-entries', [MyEntriesController::class, 'index'])->name('manage.my_entries.index');
+        Route::prefix('my-entries')->name('manage.my_entries.')->group(function () {
+            Route::get('', [MyEntriesController::class, 'index'])->name('index');
+            // the public page's Enter button
+            Route::get('/start/{comp}', [MyEntriesController::class, 'start'])->name('start');
+            Route::post('/start/{comp}', [MyEntriesController::class, 'store'])->name('store');
+
+            Route::prefix('/{entry}')->group(function () {
+                Route::get('', [MyEntriesController::class, 'show'])->name('show');
+                Route::put('', [MyEntriesController::class, 'update'])->name('update');
+                Route::post('/send', [MyEntriesController::class, 'send'])->name('send')->middleware('throttle:20,10');
+                Route::post('/withdraw', [MyEntriesController::class, 'withdraw'])->name('withdraw');
+                Route::post('/revert', [MyEntriesController::class, 'revert'])->name('revert');
+                Route::delete('', [MyEntriesController::class, 'destroy'])->name('destroy');
+            });
+        });
 
         Route::prefix('account')->group(function () {
             Route::get('', [AccountController::class, 'edit'])->name('account');
@@ -123,6 +137,7 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
             // ENTRY FORM: how people enter online, set up by Organisers
             Route::middleware('can:access,comp,"admin"')->group(function () {
                 Route::get('/entry-form', [EntryFormController::class, 'edit'])->name('manage.competitions.entry_form');
+                Route::get('/entry-form/preview', [EntryFormController::class, 'preview'])->name('manage.competitions.entry_form.preview');
                 Route::post('/entry-form', [EntryFormController::class, 'update'])->name('manage.competitions.entry_form.update');
             });
 

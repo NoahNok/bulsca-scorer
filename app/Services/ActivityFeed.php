@@ -52,6 +52,8 @@ class ActivityFeed
 
     private const TITLES = [
         'COMPETITION_CREATED' => 'Competition created',
+        'ONLINE_ENTRY_SENT' => 'Online entry sent',
+        'ONLINE_ENTRY_WITHDRAWN' => 'Online entry withdrawn',
         'EVENT_CREATED' => 'Event added',
         'EVENT_DELETED' => 'Event deleted',
         'HEATS_GENERATED' => 'Heats generated',

@@ -1,0 +1,31 @@
+import type { EntryFormShape, EntryItem } from "@/manage/types";
+
+export const KIND_LABEL: Record<EntryItem["kind"], string> = { club: "Club", team: "Team", competitor: "Competitor" };
+
+/** Not crypto.randomUUID, which plain http (a phone on the LAN in development) doesn't have */
+function newId(): string {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function newItem(kind: EntryItem["kind"]): EntryItem {
+    return { id: newId(), kind, name: "", leagues: [], seeds: {}, children: [] };
+}
+
+/** The server's items as the page edits them: its own copy, with no seeds as {} rather than PHP's [] */
+export function editable(items: EntryItem[]): EntryItem[] {
+    return items.map((item) => ({ ...item, leagues: [...item.leagues], seeds: { ...item.seeds }, children: editable(item.children) }));
+}
+
+/** Competitors in a team are in its leagues, so only a team, or someone entering alone, is asked */
+export function takesLeagues(form: EntryFormShape, item: EntryItem): boolean {
+    return form.leagues.length > 0 && (item.kind === "team" || (item.kind === "competitor" && form.levels[0] === "competitor"));
+}
+
+export function eventsFor(form: EntryFormShape, item: EntryItem) {
+    return form.events.filter((event) => event.kind === item.kind);
+}
+
+/** The kind that goes inside this one, if any does */
+export function childKind(form: EntryFormShape, item: EntryItem): EntryItem["kind"] | undefined {
+    return form.levels[form.levels.indexOf(item.kind) + 1];
+}

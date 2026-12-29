@@ -81,6 +81,12 @@ class User extends Authenticatable
         return $this->admin;
     }
 
+    /** The Online entries they can see and change */
+    public function onlineEntries()
+    {
+        return $this->belongsToMany(OnlineEntry::class, 'online_entry_accounts', 'user', 'online_entry');
+    }
+
     /**
      * A Basic account: it can enter competitions and use the Digital Judge, but not Management.
      */

@@ -2,20 +2,306 @@
 
 namespace App\Http\Controllers\Manage;
 
-use App\Http\Controllers\Controller;
 use App\Helpers\RouteHelpers;
+use App\Http\Controllers\Controller;
+use App\Mail\OnlineEntryReceivedMail;
+use App\Models\Competition;
+use App\Models\EntryForm;
+use App\Models\OnlineEntry;
+use App\Models\User;
+use App\Services\OnlineEntries\EntryContent;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * My entries (Svelte): the Online entries of whoever's signed in, and a Basic account's home on app.
+ * My entries (Svelte): the Online entries of whoever's signed in, any kind of account, and a Basic account's
+ * home on app. The draft saves as it's filled in; nothing reaches the Organisers until it's sent.
  */
 class MyEntriesController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision')->get()
+            ->sortByDesc(fn (OnlineEntry $entry) => $entry->getCompetition->when)
+            ->map(fn (OnlineEntry $entry) => [
+                'id' => $entry->id,
+                'competition' => $entry->getCompetition->name,
+                'when' => $entry->getCompetition->when->toDateString(),
+                'status' => $entry->status,
+                'unsentChanges' => $entry->hasUnsentChanges(),
+                'url' => route('manage.my_entries.show', $entry),
+            ])
+            ->values();
+
         return Inertia::render('Manage/MyEntries', [
+            'entries' => $entries,
             'judgeUrl' => RouteHelpers::externalRoute('judge', 'judge.index'),
         ]);
+    }
+
+    /**
+     * Where the public page's Enter button leads, once they're signed in: asks for the Entry code if there is
+     * one. Someone who's already started goes to their entry.
+     */
+    public function start(Request $request, Competition $comp): Response|RedirectResponse
+    {
+        $form = $this->form($comp);
+
+        if ($entry = $this->existing($request->user(), $comp)) {
+            return redirect()->route('manage.my_entries.show', $entry);
+        }
+
+        return Inertia::render('Manage/Entering/Start', [
+            'competition' => $this->competition($comp),
+            'needsCode' => $form->needsCode(),
+            'status' => $form->status(),
+        ]);
+    }
+
+    public function store(Request $request, Competition $comp): RedirectResponse
+    {
+        $form = $this->form($comp);
+        $user = $request->user();
+
+        if ($entry = $this->existing($user, $comp)) {
+            return redirect()->route('manage.my_entries.show', $entry);
+        }
+
+        if (!$form->isOpen()) {
+            throw ValidationException::withMessages(['code' => "Entries aren't open."]);
+        }
+
+        $this->checkCode($request, $form, $comp);
+
+        $entry = DB::transaction(function () use ($user, $comp, $form) {
+            $entry = OnlineEntry::create(['competition' => $comp->id, 'draft' => (new EntryContent($form, $comp))->blank()]);
+            // refused by the table if they've another for this competition, from a double click
+            $entry->accounts()->attach($user->id, ['role' => 'owner', 'competition' => $comp->id]);
+
+            return $entry;
+        });
+
+        return redirect()->route('manage.my_entries.show', $entry);
+    }
+
+    public function show(Request $request, OnlineEntry $entry): Response
+    {
+        $this->authorizeEntry($request, $entry);
+
+        $comp = $entry->getCompetition;
+        $form = $comp->entryForm;
+
+        return Inertia::render('Manage/Entering/Edit', [
+            ...self::formProps($form, $comp),
+            'entry' => [
+                'id' => $entry->id,
+                'status' => $entry->status,
+                'note' => $entry->status === 'sent_back' ? $entry->note : null,
+                'canEdit' => $entry->canEdit(),
+                'canWithdraw' => $entry->canWithdraw(),
+                'unsentChanges' => $entry->hasUnsentChanges(),
+                'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
+            ],
+            'items' => $entry->draft,
+            'preview' => false,
+        ]);
+    }
+
+    /** What the page needs to draw a competition's form, for an entry or an Organiser's preview */
+    public static function formProps(EntryForm $form, Competition $comp): array
+    {
+        $content = new EntryContent($form, $comp);
+
+        return [
+            'competition' => self::competition($comp),
+            'form' => [
+                'levels' => $content->levels(),
+                'leagues' => $form->ask_leagues ? $comp->getLeagues()->orderBy('name')->get(['id', 'name']) : [],
+                'events' => $content->events(),
+                'closes' => $form->closes_at ? EntryForm::inWords($form->closes_at) : null,
+                'status' => $form->status(),
+            ],
+        ];
+    }
+
+    /** Saves the draft as it's filled in. Answers with JSON, so the page isn't disturbed */
+    public function update(Request $request, OnlineEntry $entry)
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($request, $entry) {
+            $entry = $this->lockForEditing($entry);
+            $entry->draft = $this->content($entry)->clean($request->input('items'));
+            $entry->save();
+        });
+
+        return response()->json(['saved' => true]);
+    }
+
+    public function send(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+        $request->validate(['confirmed' => ['accepted']], [
+            'confirmed.accepted' => 'Tick this to send your entry.',
+        ]);
+
+        $sent = DB::transaction(function () use ($request, $entry) {
+            $entry = $this->lockForEditing($entry);
+            $content = $this->content($entry);
+
+            // the page sends what it shows, so a save still on its way can't be missed
+            $items = $content->clean($request->input('items'));
+
+            if ($problems = $content->problems($items)) {
+                throw ValidationException::withMessages($problems);
+            }
+
+            $entry->draft = $items;
+
+            // already sent exactly this, from a double click
+            if ($entry->status === 'sent' && !$entry->hasUnsentChanges()) {
+                return false;
+            }
+
+            $entry->revisions()->create(['user' => $request->user()->id, 'content' => $items]);
+            $entry->status = 'sent';
+            $entry->note = null;
+            $entry->save();
+
+            $entry->getCompetition->recordActivity('ONLINE_ENTRY_SENT', 'Sent an online entry', related: $entry->getCompetition);
+
+            return true;
+        });
+
+        if ($sent) {
+            Mail::to($request->user())->send(new OnlineEntryReceivedMail($entry));
+        }
+
+        return back()->with('success', 'Entry sent');
+    }
+
+    public function withdraw(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($entry) {
+            $entry = $this->lockForEditing($entry);
+            abort_unless($entry->canWithdraw(), 403);
+
+            $entry->status = 'withdrawn';
+            $entry->save();
+            $entry->getCompetition->recordActivity('ONLINE_ENTRY_WITHDRAWN', 'Withdrew an online entry', related: $entry->getCompetition);
+        });
+
+        return back()->with('success', 'Entry withdrawn');
+    }
+
+    /** Back to what was last sent */
+    public function revert(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($entry) {
+            $entry = $this->lockForEditing($entry);
+            abort_if($entry->latestRevision === null, 404);
+
+            $entry->draft = $entry->latestRevision->content;
+            $entry->save();
+        });
+
+        return back()->with('success', 'Changes discarded');
+    }
+
+    /** Only a draft that's never been sent: anything else is withdrawn, so the Organisers still know of it */
+    public function destroy(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($entry) {
+            $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
+            abort_unless($entry->status === 'draft', 403);
+            $entry->delete();
+        });
+
+        return redirect()->route('manage.my_entries.index')->with('success', 'Draft deleted');
+    }
+
+    /** Not found, rather than forbidden: nobody else needs to know it exists */
+    private function authorizeEntry(Request $request, OnlineEntry $entry): void
+    {
+        abort_unless($entry->belongsToUser($request->user()), 404);
+    }
+
+    private function lockForEditing(OnlineEntry $entry): OnlineEntry
+    {
+        $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
+
+        abort_unless($entry->canEdit(), 403, "Entries have closed, so this can't be changed.");
+
+        return $entry;
+    }
+
+    private function content(OnlineEntry $entry): EntryContent
+    {
+        return new EntryContent($entry->getCompetition->entryForm, $entry->getCompetition);
+    }
+
+    private function form(Competition $comp): EntryForm
+    {
+        $form = $comp->entryForm;
+        abort_if($form === null || $form->status() === 'off', 404);
+
+        return $form;
+    }
+
+    private function existing(User $user, Competition $comp): ?OnlineEntry
+    {
+        return $user->onlineEntries()->where('online_entries.competition', $comp->id)->first();
+    }
+
+    /** Wrong codes are limited for the account and for the competition, as an Organiser's own may be easy to guess */
+    private function checkCode(Request $request, EntryForm $form, Competition $comp): void
+    {
+        if (!$form->needsCode()) {
+            return;
+        }
+
+        $limits = ["entry-code:{$comp->id}:{$request->user()->id}" => 5, "entry-code:{$comp->id}" => 200];
+
+        foreach ($limits as $key => $max) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                $minutes = ceil(RateLimiter::availableIn($key) / 60);
+                throw ValidationException::withMessages(['code' => "Too many wrong codes. Try again in {$minutes} minute(s)."]);
+            }
+        }
+
+        $code = $request->input('code');
+
+        if ($form->acceptsCode(is_string($code) ? $code : null)) {
+            return;
+        }
+
+        foreach (array_keys($limits) as $key) {
+            RateLimiter::hit($key, 10 * 60);
+        }
+
+        throw ValidationException::withMessages(['code' => "That code isn't right. Check it with the Organiser."]);
+    }
+
+    private static function competition(Competition $comp): array
+    {
+        return [
+            'id' => $comp->id,
+            'name' => $comp->name,
+            'when' => $comp->when->toDateString(),
+            'where' => $comp->where,
+            'url' => RouteHelpers::mainRoute('landing.competition.enter', $comp->getSlug()),
+        ];
     }
 }
