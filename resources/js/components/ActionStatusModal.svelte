@@ -2,7 +2,8 @@
     import { onMount, onDestroy } from "svelte";
     import { tick } from "svelte";
     import type { Snippet } from "svelte";
-    import { Check, X as Cross } from "@lucide/svelte";
+    import { HttpNetworkError } from "@inertiajs/core";
+    import { RotateCw } from "@lucide/svelte";
     import GenericDialog from "@/components/GenericDialog.svelte";
     import Button from "./Button.svelte";
 
@@ -12,6 +13,8 @@
         message = "Please wait...",
         monitorRouter = true,
         autoCloseMs = 1400,
+        kept,
+        onretry,
         success,
     }: {
         open?: boolean;
@@ -19,15 +22,24 @@
         message?: string;
         monitorRouter?: boolean;
         autoCloseMs?: number;
+        // Set while what's being sent is also kept on the device, to say so when it can't be:
+        // "marks", "times", "places"
+        kept?: string;
+        // Sends it again. Adds a "Try again" button when that could work
+        onretry?: () => void;
         success: Snippet;
     } = $props();
 
     type Status = "idle" | "loading" | "success" | "error";
     let status = $state<Status>("idle");
 
+    // Shown in place of the title and message after an error
+    let failure = $state<{ title?: string; message: string; retry: boolean } | null>(null);
+
     let _currentId = 0;
 
     export function showLoading() {
+        failure = null;
         status = "loading";
         open = true;
     }
@@ -67,28 +79,45 @@
             // wait .5s so it doesn't feel like a flash
             await new Promise((resolve) => setTimeout(resolve, 500));
             showError();
-            setMessage(errorMessage(e));
+            failure = describeFailure(e);
             return false;
         }
     }
 
     // A 409 carries a message meant for the judge (e.g. "Already marked — ask a referee to
     // change it."), anything else gets the generic one
-    function errorMessage(e: unknown): string {
+    function describeFailure(e: unknown): typeof failure {
+        // No reply at all, so most likely no signal
+        if (e instanceof HttpNetworkError) {
+            return {
+                title: "Not sent yet",
+                message: kept
+                    ? `Your ${kept} are saved on this phone. Check your connection and try again.`
+                    : "Check your connection and try again.",
+                retry: true,
+            };
+        }
+
         const response = (e as { response?: { status: number; data: string } })?.response;
 
         if (response?.status === 409) {
             try {
                 const message = JSON.parse(response.data)?.message;
-                if (message) return message;
+                if (message) return { message, retry: false };
             } catch {}
         }
 
-        return "Something went wrong! Click close and try again.";
+        return {
+            message: kept
+                ? `Something went wrong! Your ${kept} are saved on this phone, so you can try again.`
+                : "Something went wrong! Click close and try again.",
+            retry: (response?.status ?? 0) >= 500,
+        };
     }
 
     // Expose helper to change the message dynamically
     export function setMessage(msg: string) {
+        failure = null;
         message = msg;
     }
 
@@ -137,11 +166,11 @@
 
 <GenericDialog
     bind:open
-    {title}
+    title={failure?.title ?? title}
     onCancel={handleCancel}
     allowManualClose={false}
 >
-    <p class="mt-2 text-sm text-gray-600">{message}</p>
+    <p class="mt-2 text-sm text-gray-600">{failure?.message ?? message}</p>
 
     <div class="mt-6 flex flex-col items-center gap-4">
         <div class="relative w-24 h-24 flex items-center justify-center">
@@ -197,10 +226,20 @@
         {/if}
 
         {#if status === "error"}
+            {#if onretry && failure?.retry}
+                <Button
+                    label="Try again"
+                    class="mb-0! w-full"
+                    type="button"
+                    icon={RotateCw}
+                    onclick={onretry}
+                />
+            {/if}
             <Button
                 label="Close"
                 class="w-full"
-                variant="danger"
+                type="button"
+                variant={onretry && failure?.retry ? "secondary" : "danger"}
                 onclick={handleCancel}
             />
         {/if}

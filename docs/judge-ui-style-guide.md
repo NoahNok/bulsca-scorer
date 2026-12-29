@@ -261,6 +261,18 @@ mode, `font-archivo text-xl font-semibold` for the heat/team), an optional
 `divide-y rounded-xl border bg-white` list, then `SignOffCheckbox` and a
 full-width primary submit `Button`.
 
+**Drafts.** Every marking page keeps unsent work on the device with `Drafts` from
+`lib/drafts.svelte`: create it as the page initialises with a part per thing being
+marked (`draftKey(userId, ...)`, so nobody sees another user's draft on a shared
+phone), show `Judging/DraftNotice` above the inputs, and call `drafts.finish()` once
+the submission succeeds. What's entered must be `$state` copied from the props, never
+`$derived` from them: Inertia replaces the props just after the first load, which would
+reset a derived value and lose the restored draft. A field someone else has changed since shows what's saved,
+not the draft, and the notice says so. The sign-off is never restored. Pass
+`ActionStatusModal` `kept` (what's being sent, only while `drafts.stored`) and
+`onretry`: with no reply it says "Not sent yet" and offers "Try again". The server
+accepts a resubmission identical to what's saved, as the first reply may have been lost.
+
 Time inputs (`Judging/Speed/Lane`) are `type="text" inputmode="numeric"` so the
 phone keyboard is a number pad; the mask adds the `:` and `.`. They are
 `text-base sm:text-sm`: iOS zooms the page into any focused input under 16px,
@@ -391,7 +403,7 @@ title, a sentence of guidance if needed, then side-by-side `ConfirmDialog`s with
 The judge app installs as a PWA (`public/judge.webmanifest`, scope `/v2`). `initPwa()`
 from `lib/pwa.svelte` runs once in `app.ts`.
 
-- **Nothing is cached or queued.** `public/judge-sw.js` only swaps a failed page load for
+- **No page is cached and nothing is sent in the background.** Unsent marks are kept as drafts (see Marking pages), but the Official always submits them. `public/judge-sw.js` only swaps a failed page load for
   `public/judge-offline.html`, because the server decides locks and "Already marked". Keep
   that page self-contained, and bump `CACHE` in the worker when it changes. The worker only
   registers in production builds.

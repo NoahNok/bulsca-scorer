@@ -47,6 +47,24 @@ class SERCJudgeController extends Controller
         return $judges->contains(fn($judge) => DigitalJudge::hasEntityBeenJudgedAlready($entity, $judge));
     }
 
+    /**
+     * Whether every Mark and note sent is already what's saved: the same submission again, after the
+     * reply to the first was lost.
+     *
+     * @param array<int, array<int, numeric-string|int|float>> $marks judge_id => marking_point_id => mark
+     * @param array<int, ?string> $notes judge_id => note
+     */
+    private function matchesSaved($entity, array $marks, array $notes): bool
+    {
+        $sent = collect($marks)->flatMap(fn($points) => collect($points)->map(fn($mark, $id) => ['id' => $id, 'mark' => $mark])->values());
+
+        $savedMarks = SERCResult::whereMorphedTo('entity', $entity)->whereIn('marking_point', $sent->pluck('id'))->pluck('result', 'marking_point');
+        $savedNotes = JudgeNote::whereMorphedTo('entity', $entity)->whereIn('judge', array_keys($notes))->pluck('note', 'judge');
+
+        return $sent->every(fn($point) => $savedMarks->get($point['id']) !== null && (float) $savedMarks->get($point['id']) == (float) $point['mark'])
+            && collect($notes)->every(fn($note, $judgeId) => (string) $savedNotes->get($judgeId) === (string) $note);
+    }
+
 
     /**
      * The Objective an Entity is marked against in a League Objectives SERC, with the League that
@@ -408,7 +426,9 @@ class SERCJudgeController extends Controller
             : $clientJudges->only([...array_keys($judges), ...array_keys($notes)]);
 
         abort_if(
-            !DigitalJudge::isClientHeadJudge($competition) && $this->alreadyMarked($entity, $payloadJudges),
+            !DigitalJudge::isClientHeadJudge($competition)
+                && $this->alreadyMarked($entity, $payloadJudges)
+                && !$this->matchesSaved($entity, $judges, $notes),
             409,
             'Already marked — ask a referee to change it.'
         );

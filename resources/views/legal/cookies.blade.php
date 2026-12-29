@@ -39,6 +39,8 @@
     <ul>
         <li>Digital Judge remembers the competition you're in and your role, and which alerts and announcements you've
             read or dismissed.</li>
+        <li>Digital Judge keeps marks, notes, times and places you've entered but not submitted, so they aren't lost.
+            They're removed once you submit or discard them, or the next time you judge after 7 days.</li>
         <li>Legacy Digital Judge remembers the name you entered.</li>
         <li>Some pages remember display choices, such as how heats are shown, or whether you've seen a tutorial.</li>
         <li>If you turn on notifications, your browser registers a small background script (a service worker) to show

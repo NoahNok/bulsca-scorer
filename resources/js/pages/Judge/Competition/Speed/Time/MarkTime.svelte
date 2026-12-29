@@ -18,14 +18,16 @@
     import AppHead from "@/components/AppHead.svelte";
     import BackLink from "@/components/BackLink.svelte";
     import Button from "@/components/Button.svelte";
+    import DraftNotice from "@/components/Judging/DraftNotice.svelte";
     import Lane from "@/components/Judging/Speed/Lane.svelte";
     import ResultKeyBar from "@/components/Judging/Speed/ResultKeyBar.svelte";
     import SignOffCheckbox from "@/components/Judging/SignOffCheckbox.svelte";
     import SectionLabel from "@/components/SectionLabel.svelte";
-    import { heatLabel, heatQuery, laneCount } from "@/lib/heats";
+    import { draftKey, Drafts } from "@/lib/drafts.svelte";
+    import { heatKey, heatLabel, heatQuery, laneCount } from "@/lib/heats";
 
     import type { Competition, Heat, SpeedEvent } from "@/types/base";
-    import { Link, useHttp } from "@inertiajs/svelte";
+    import { Link, page, useHttp } from "@inertiajs/svelte";
     import { ArrowRight, Check, House, Info } from "@lucide/svelte";
 
     let {
@@ -44,12 +46,24 @@
 
     // keyed by entity id. PHP sends an empty array as [] rather than {}, and
     // setting times[entityId] on an array pads it with nulls when serialised.
-    // Wrapped in $state so Lane can bind to times[entityId]; derived so it
-    // resets when Inertia swaps in the next heat's props
-    let times = $derived.by<Record<number, any>>(() => {
-        const t = $state({ ...existingTimes });
-        return t;
-    });
+    // Copied, not derived: Inertia replaces the props with a fresh copy just after the first load, which
+    // would undo a restored draft. Each heat is a new visit, so the page remounts with its own times
+    // svelte-ignore state_referenced_locally
+    let times = $state<Record<number, any>>({ ...existingTimes });
+
+    const drafts = new Drafts(() => [
+        {
+            key: draftKey(page.props.auth.user.id, competition.id, "times", event.id, heatKey(heat)),
+            // every lane, as existingTimes only has the ones with a time
+            saved: Object.fromEntries(
+                (heat.lanes ?? []).map((l) => [l.entity.id, existingTimes[l.entity.id] ?? null]),
+            ),
+            entered: () => times,
+            fill: (fields) => {
+                for (const [id, time] of Object.entries(fields)) times[Number(id)] = time ?? "";
+            },
+        },
+    ]);
 
     let hasNextHeat = $state<boolean>(true);
 
@@ -59,9 +73,12 @@
         mark: times,
     }));
 
-    async function submit(e: SubmitEvent) {
+    function submit(e: SubmitEvent) {
         e.preventDefault();
+        send();
+    }
 
+    async function send() {
         let req = http.post(
             storeTime({
                 competition: competition,
@@ -78,6 +95,7 @@
         const success = await modalRef?.showFor(req);
 
         if (success) {
+            drafts.finish();
             modalRef?.setTitleAndMessage(
                 "Times Submitted",
                 hasNextHeat
@@ -120,6 +138,8 @@
         </p>
     </div>
 
+    <DraftNotice {drafts} what="times" class="mt-3" />
+
     <form onsubmit={submit} class="mt-4 flex flex-col gap-4">
         <div
             bind:this={laneList}
@@ -145,6 +165,8 @@
         bind:this={modalRef}
         title="Submitting Times"
         message="Submitting your times..."
+        kept={drafts.stored ? "times" : undefined}
+        onretry={send}
     >
         {#snippet success()}
             {#if hasNextHeat}
