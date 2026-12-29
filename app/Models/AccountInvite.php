@@ -6,6 +6,7 @@ use App\Models\Organisation\Organisation;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class AccountInvite extends Model
 {
@@ -14,6 +15,28 @@ class AccountInvite extends Model
     protected $casts = [
         'details' => 'array'
     ];
+
+    protected $hidden = ['token'];
+
+    /**
+     * Set a new secret for the emailed link, returning it. Only its hash is kept, so the email is the one
+     * place to get it: Organisers can see an invite's id and email, but not open its link as the invitee.
+     */
+    public function generateToken(): string
+    {
+        $token = Str::random(64);
+        $this->token = hash('sha256', $token);
+
+        return $token;
+    }
+
+    /**
+     * Whether this is the secret from the emailed link, which proves they own the email
+     */
+    public function hasToken(mixed $token): bool
+    {
+        return $this->token !== null && is_string($token) && hash_equals($this->token, hash('sha256', $token));
+    }
 
     public function to()
     {

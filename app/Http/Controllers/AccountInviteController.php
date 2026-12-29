@@ -21,7 +21,7 @@ class AccountInviteController extends Controller
 {
 
 
-    public function show(AccountInvite $invite, string $email)
+    public function show(Request $request, AccountInvite $invite, string $email)
     {
 
         if (!self::isUsable($invite, $email)) {
@@ -43,6 +43,8 @@ class AccountInviteController extends Controller
             }
         } elseif (Auth::check()) {
             return self::wrongAccount();
+        } elseif (!self::canSetUpAccount($request, $invite)) {
+            return self::invalidInvite();
         }
 
         return Inertia::render($user ? 'Manage/Auth/InviteExistingAccount' : 'Manage/Auth/InviteNewAccount', [
@@ -54,6 +56,8 @@ class AccountInviteController extends Controller
             ],
             // an unclaimed official-only account's name, which the new account form starts with
             'accountName' => $user ? null : $invite->getUser()?->name,
+            // the emailed link's secret, which the new account forms send back
+            'token' => $user ? null : $request->query('token'),
         ]);
     }
 
@@ -87,19 +91,21 @@ class AccountInviteController extends Controller
 
     public function acceptNewAccount(AccountInviteNewAccountRequest $request, AccountInvite $invite, string $email)
     {
-        if ($redirect = $this->rejectForNewAccount($invite, $email)) {
+        if ($redirect = $this->rejectForNewAccount($request, $invite, $email)) {
             return $redirect;
         }
 
         $validated = $request->validated();
 
-        // an unclaimed official-only account becomes theirs: the invite reached their inbox, so they own the email
+        // an unclaimed official-only account becomes theirs: the link's secret shows they own the email
         $user = $invite->getUser() ?? new User();
         $user->name = $validated['name'];
         $user->email = $invite->email;
         $user->password = Hash::make($validated['password']);
         $user->judge_only = false;
-        $user->email_verified_at ??= now();
+        if ($invite->hasToken($request->query('token'))) {
+            $user->email_verified_at ??= now();
+        }
         $user->save();
 
         if (!$invite->to instanceof IInvitable) {
@@ -116,9 +122,9 @@ class AccountInviteController extends Controller
         return Inertia::location($redirect->getTargetUrl());
     }
 
-    public function declineNewAccount(AccountInvite $invite, string $email)
+    public function declineNewAccount(Request $request, AccountInvite $invite, string $email)
     {
-        if ($redirect = $this->rejectForNewAccount($invite, $email)) {
+        if ($redirect = $this->rejectForNewAccount($request, $invite, $email)) {
             return $redirect;
         }
 
@@ -151,7 +157,7 @@ class AccountInviteController extends Controller
     /**
      * Only a guest holding the invite's own link can accept or decline it with a new account.
      */
-    private function rejectForNewAccount(AccountInvite $invite, string $email)
+    private function rejectForNewAccount(Request $request, AccountInvite $invite, string $email)
     {
         if (!self::isUsable($invite, $email)) {
             return self::invalidInvite();
@@ -166,7 +172,24 @@ class AccountInviteController extends Controller
             return self::wrongAccount();
         }
 
+        if (!self::canSetUpAccount($request, $invite)) {
+            return self::invalidInvite();
+        }
+
         return null;
+    }
+
+    /**
+     * Setting up an account needs the secret from the emailed link, as the invite's Organisers know the rest
+     * of it. Invites sent before links had one can still make a new account, but not claim an existing one.
+     */
+    private static function canSetUpAccount(Request $request, AccountInvite $invite): bool
+    {
+        if ($invite->token === null) {
+            return $invite->getUser() === null;
+        }
+
+        return $invite->hasToken($request->query('token'));
     }
 
     /**
@@ -220,8 +243,9 @@ class AccountInviteController extends Controller
         $ac->to_type = get_class($to);
         $ac->to_id = $to->id;
         $ac->details = $details;
+        $token = $ac->generateToken();
         $ac->save();
 
-        Mail::to($email)->send(new AccountInviteMail($to, route('invite.show', [$ac->id, $email])));
+        Mail::to($email)->send(new AccountInviteMail($to, route('invite.show', [$ac->id, $email, 'token' => $token])));
     }
 }

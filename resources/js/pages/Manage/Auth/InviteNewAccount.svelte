@@ -17,6 +17,7 @@
     let {
         invite,
         accountName = null,
+        token = null,
     }: {
         invite: {
             id: string;
@@ -25,9 +26,12 @@
             to: "competition" | "organisation";
         };
         accountName?: string | null;
+        /** The emailed link's secret, sent back to show they own the email */
+        token?: string | null;
     } = $props();
 
     const args = $derived({ invite: invite.id, email: invite.email });
+    const options = $derived(token ? { query: { token } } : undefined);
 
     let declineDialog = $state<DeclineInviteDialog>();
 </script>
@@ -43,7 +47,7 @@
 </p>
 
 <Form
-    action={acceptNewAccount(args)}
+    action={acceptNewAccount(args, options)}
     resetOnError={["password", "password_confirmation"]}
     class="a-form"
 >
@@ -102,5 +106,5 @@
 
 <DeclineInviteDialog
     bind:this={declineDialog}
-    action={declineNewAccount(args)}
+    action={declineNewAccount(args, options)}
 />
