@@ -40,7 +40,10 @@
     } = $props();
 
     let hasWarnings = $derived(
-        summary.missing > 0 || summary.pending > 0 || (summary.missingOof ?? 0) > 0,
+        summary.missing > 0 ||
+            summary.pending > 0 ||
+            (summary.missingOof ?? 0) > 0 ||
+            (summary.conflicts ?? []).length > 0,
     );
 </script>
 
@@ -81,7 +84,7 @@
     {:else}
         <InfiniteScroll data="heats" preserveUrl buffer={400} class="mt-4 flex flex-col gap-5">
             {#each heats.data as heat (heatKey(heat))}
-                <HeatResultsCard {heat} {isRopeThrow} />
+                <HeatResultsCard {competition} {event} {heat} {isRopeThrow} />
             {/each}
 
             {#snippet next({ hasMore })}

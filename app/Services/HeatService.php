@@ -10,7 +10,6 @@ use App\Models\Orders\Heat;
 use App\Models\Pool;
 use App\Models\SpeedResult;
 use Exception;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -309,87 +308,51 @@ class HeatService
     }
 
     /**
-     * @param Collection<int, Heat> $heats
+     * The event's heats whose Times and Places put the lanes in a different order, keyed by Heat::keyFor,
+     * with the lanes that are out of order, fastest first. Only lanes with both a Time and a Place are
+     * compared. Lanes with the same Time fit either order, as do DNF, DNS and OOT, which all share one.
+     *
+     * @return array<string, array{heat: string, rows: list<array{lane: int, entity_name: string, time: string, oof: int}>}>
      */
-    public function anyTimeAndOofConflicts(CompetitionSpeedEvent $event)
+    public function anyTimeAndOofConflicts(CompetitionSpeedEvent $event): array
     {
-        $heats = Heat::groupIntoHeats($event->getHeats()->with('oofs', 'entity', 'getPool')->orderBy('lane')->get())
-            ->keyBy(fn($lanes) => Pool::heatLabel($lanes->first()->getPool, $lanes->first()->heat));
+        $isRopeThrow = $event->getName() == 'Rope Throw';
+        $results = $event->results->keyBy(fn($result) => "{$result->entity_type}:{$result->entity_id}");
+        $conflicts = [];
 
-        $results = $event->results;
+        foreach (Heat::groupIntoHeats($event->getHeats()->with('oofs', 'entity', 'getPool')->orderBy('lane')->get()) as $heat) {
+            $lanes = $heat->map(fn(Heat $lane) => [
+                'lane' => $lane->lane,
+                'entity' => $lane->entity,
+                'result' => $results->get("{$lane->entity_type}:{$lane->entity_id}")?->result,
+                'oof' => $lane->getOOF($event->id)?->oof,
+            ])
+                ->filter(fn($lane) => $lane['result'] !== null && $lane['oof'] !== null)
+                // A Rope Throw result under 4 is how many people were pulled in, not a Time
+                ->reject(fn($lane) => $isRopeThrow && $lane['result'] < 4);
 
-        // first lets map each heat into a [heat, lane, time, oof] array
-        $heats = $heats->map(function ($heatGroup) use ($results, $event) {
-            return $heatGroup->map(function (Heat $heat) use ($results, $event) {
-                $result = $results->where('entity_id', $heat->entity_id)->where('entity_type', $heat->entity_type)->first();
+            // Each order settles its ties by the other, so a tie is never a conflict
+            $byTime = $lanes->sortBy(fn($lane) => [(int) $lane['result'], (int) $lane['oof']])->values();
+            $byPlace = $lanes->sortBy(fn($lane) => [(int) $lane['oof'], (int) $lane['result']])->values();
 
-                // A lane whose Entity has no result in this event (it scores other Entities) has no time to compare
-                if (!$result) {
-                    return null;
-                }
+            $rows = $byTime->filter(fn($lane, $i) => $lane['lane'] != $byPlace[$i]['lane'])->map(fn($lane) => [
+                'lane' => $lane['lane'],
+                'entity_name' => $lane['entity']->getName($event->getCompetition),
+                'time' => SpeedResult::prettyTime($lane['result']),
+                'oof' => $lane['oof'],
+            ])->values();
 
-                return [
-                    'heat' => $heat->heat,
-                    'lane' => $heat->lane,
-                    // An entity can be in a heat without a result row for this event (e.g. imported entities)
-                    'result' => (int) ($result?->result ?? -1),
-                    'pretty_result' => $result ? SpeedResult::prettyTime($result->result) ?? 'N/A' : 'N/A',
-                    'oof' => $heat->getOOF($event->id)?->oof ?? -1,
-                    'entity' => $heat->entity
-                ];
-            })->filter(fn($item) => $item && $item['oof'] != -1);
-        });
-
-        $comparison = [];
-
-        // want to check that the order of times and the order of oofs are the same in each heat
-        foreach ($heats as $heatLabel => $heatGroup) {
-            $times = $heatGroup->sortBy('result')->values();
-            $oofs = $heatGroup->sortBy('oof')->values();
-
-            // skips heats where all oof are -1
-            if ($oofs->every(fn($item) => $item['oof'] == -1)) {
+            if ($rows->isEmpty()) {
                 continue;
             }
 
-            $comparison_key = $heatLabel;
-
-            // lets check they are the same length first
-            if ($times->count() != $oofs->count()) {
-
-                continue;
-            }
-
-            // now check the lanes match up
-            $conflicts = [];
-            for ($i = 0; $i < $times->count(); $i++) {
-                if ($times[$i]['lane'] == $oofs[$i]['lane']) {
-                    continue;
-                }
-
-                $offEquivalent = $oofs->firstWhere('lane', $times[$i]['lane']);
-
-
-                $conflicts[] = [
-                    'lane' => $times[$i]['lane'],
-                    'entity_name' => $times[$i]['entity']->getName($event->getCompetition),
-                    'time' => $times[$i]['pretty_result'],
-                    'raw_time' => $times[$i]['result'],
-                    'oof' => $offEquivalent['oof'],
-
-                ];
-            }
-
-            if (count($conflicts) > 0) {
-                // sort by raw_time
-                usort($conflicts, function ($a, $b) {
-                    return $a['raw_time'] <=> $b['raw_time'];
-                });
-
-                $comparison[$comparison_key] = $conflicts;
-            }
+            $first = $heat->first();
+            $conflicts[Heat::keyFor($first->pool, $first->heat)] = [
+                'heat' => Pool::heatLabel($first->getPool, $first->heat),
+                'rows' => $rows->all(),
+            ];
         }
 
-        return $comparison;
+        return $conflicts;
     }
 }
