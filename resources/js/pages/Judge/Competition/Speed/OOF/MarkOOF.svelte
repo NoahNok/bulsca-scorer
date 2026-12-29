@@ -26,6 +26,7 @@
 
     import { draftKey, Drafts } from "@/lib/drafts.svelte";
     import { heatKey, heatLabel, heatQuery, laneCount } from "@/lib/heats";
+    import { keepScreenAwake } from "@/lib/wakeLock.svelte";
     import type { Competition, OOFHeat, OOFLane, SpeedEvent } from "@/types/base";
     import { Link, page, useHttp } from "@inertiajs/svelte";
     import { ArrowRight, Check, House, Info, RefreshCcw } from "@lucide/svelte";
@@ -44,6 +45,8 @@
 
     const places = () =>
         Object.fromEntries((heat.lanes ?? []).map((l) => [l.entity.id, l.oof ?? null]));
+
+    keepScreenAwake();
 
     // Places only make sense together, so the whole heat is one field: all restored, or none
     const drafts = new Drafts(() => [

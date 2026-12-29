@@ -273,6 +273,10 @@ not the draft, and the notice says so. The sign-off is never restored. Pass
 `onretry`: with no reply it says "Not sent yet" and offers "Try again". The server
 accepts a resubmission identical to what's saved, as the first reply may have been lost.
 
+**Screen.** Every marking page calls `keepScreenAwake()` from `lib/wakeLock.svelte` as it
+initialises, so the phone doesn't lock between teams or heats. It lets go when the page is left.
+Only marking pages use it: anywhere else it just drains the battery.
+
 Time inputs (`Judging/Speed/Lane`) are `type="text" inputmode="numeric"` so the
 phone keyboard is a number pad; the mask adds the `:` and `.`. They are
 `text-base sm:text-sm`: iOS zooms the page into any focused input under 16px,

@@ -35,6 +35,7 @@
     import { draftKey, Drafts } from "@/lib/drafts.svelte";
 
     import { toastError } from "@/lib/toast.svelte";
+    import { keepScreenAwake } from "@/lib/wakeLock.svelte";
 
     import type {
         Competition,
@@ -96,6 +97,8 @@
     let marks = $state<ExisitingMarks>($state.snapshot(existingMarks));
     // svelte-ignore state_referenced_locally
     let notes = $state<ExistingNotes>($state.snapshot(existingNotes));
+
+    keepScreenAwake();
 
     // One per Objective, so adding or swapping one between visits still finds the others' drafts.
     // Marks are fields by marking point id, with the note beside them
