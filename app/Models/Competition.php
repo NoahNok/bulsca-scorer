@@ -152,6 +152,12 @@ class Competition extends Model implements IInvitable, IJsonable
         return $this->getSERCs()->orderBy('id')->first();
     }
 
+    /** How people enter it online, once an Organiser has set that up */
+    public function entryForm()
+    {
+        return $this->hasOne(EntryForm::class, 'competition');
+    }
+
     public function getLeagues()
     {
         return $this->hasMany(League::class, 'competition', 'id');

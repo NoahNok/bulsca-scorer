@@ -19,7 +19,7 @@ class CompetitionTabs
      */
     private const TABS = [
         ['Overview', 'comps.view', 'view', ['comps.view'], true],
-        ['Entries & Leagues', 'manage.competitions.entries', 'teams', ['manage.competitions.entries', 'manage.competitions.leagues'], true],
+        ['Entries & Leagues', 'manage.competitions.entries', 'teams', ['manage.competitions.entries', 'manage.competitions.leagues', 'manage.competitions.entry_form'], true],
         ['Events', 'manage.competitions.events', 'serc|speed|serc_writer', ['manage.competitions.events'], true],
         ['Heats & Draws', 'manage.competitions.heats_and_draws', 'heats_and_draws', ['manage.competitions.heats_and_draws'], true],
         ['Printables', 'comps.printables', 'printables', ['comps.printables'], true],

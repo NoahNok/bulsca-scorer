@@ -69,6 +69,11 @@ class CompetitionEntriesController extends Controller
                 ]),
             'teams' => $comp->getCompetitionTeams()->whereNull('club')->orderBy('team')->with($teamRelations)->get()->map($team),
             'competitors' => $comp->getCompetitors()->whereNull('team')->orderBy('name')->with('leagues', 'getSeeds')->get()->map($entry),
+            // Null for those who can't set it up
+            'entryForm' => Gate::allows('access', [$comp, 'admin']) ? [
+                'url' => route('manage.competitions.entry_form', $comp),
+                'status' => $comp->entryForm?->status() ?? 'off',
+            ] : null,
             // Null without access to Heats & Draws, where they regenerate after adding entries
             'heatsUrl' => Gate::allows('access', [$comp, 'heats_and_draws']) ? route('manage.competitions.heats_and_draws', $comp) : null,
             // Null when the competition doesn't use seed times

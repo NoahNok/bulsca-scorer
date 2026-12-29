@@ -7,6 +7,7 @@ use App\Models\Championship;
 use App\Models\Competition;
 use App\Models\Organisation\Organisation;
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
 
 class LandingController extends Controller
@@ -96,6 +97,36 @@ class LandingController extends Controller
     public function showCompetition(Competition $comp)
     {
         return view('landing.competition.overview', ['comp' => $comp]);
+    }
+
+    /**
+     * How to enter a competition online, from its Entry form. Not found until an Organiser turns it on.
+     */
+    public function showEnter(Competition $comp)
+    {
+        $form = $comp->entryForm;
+
+        abort_if($form === null || $form->status() === 'off', 404);
+
+        $individual = $form->enters === 'individual';
+
+        $needs = array_filter([
+            $individual ? "Competitors' names" : 'Team names',
+            !$individual && $form->ask_competitors ? "competitors' names" : null,
+            $form->ask_leagues && $comp->getLeagues()->exists() ? 'leagues' : null,
+            $form->ask_seeds && count($comp->getSeedableEvents()) > 0 ? 'seed times' : null,
+        ]);
+
+        return view('landing.competition.enter', [
+            'comp' => $comp,
+            'form' => $form,
+            'who' => match ($form->enters) {
+                'club' => 'One person for each club',
+                'team' => 'One person for each team',
+                default => 'Anyone, for themselves or others',
+            },
+            'needs' => Arr::join($needs, ', ', ' and '),
+        ]);
     }
 
     public function showHeatsAndDraws(Competition $comp)

@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+/**
+ * What an Organiser asks for when people enter their competition online: who enters, what they fill in, when
+ * it's open and whether it needs an Entry code. See "Online entries" in GLOSSARY.md.
+ */
+class EntryForm extends Model
+{
+    /** Who sends an Online entry: a contact for a club or team, or people entering themselves */
+    public const ENTERS = ['club', 'team', 'individual'];
+
+    /** Opening and closing times are UK times to everyone, wherever the server or the browser is */
+    public const TIMEZONE = 'Europe/London';
+
+    /** An Entry code, once it's in capitals */
+    public const CODE_FORMAT = '/^[A-Z0-9]{4,20}$/';
+
+    /** Generated codes leave out characters that look alike: 0/O and 1/I/L */
+    private const CODE_CHARACTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+    protected $guarded = ['id', 'competition'];
+
+    protected $attributes = [
+        'enabled' => false,
+        'enters' => 'club',
+        'ask_competitors' => true,
+        'ask_leagues' => true,
+        'ask_seeds' => true,
+    ];
+
+    protected $casts = [
+        'enabled' => 'boolean',
+        'opens_at' => 'datetime',
+        'closes_at' => 'datetime',
+        'ask_competitors' => 'boolean',
+        'ask_leagues' => 'boolean',
+        'ask_seeds' => 'boolean',
+    ];
+
+    // only given to Organisers, on purpose
+    protected $hidden = ['code'];
+
+    public function getCompetition()
+    {
+        return $this->belongsTo(Competition::class, 'competition');
+    }
+
+    /**
+     * off (or never turned on), scheduled (opens later), open or closed.
+     */
+    public function status(): string
+    {
+        return match (true) {
+            !$this->enabled => 'off',
+            $this->closes_at !== null && $this->closes_at->isPast() => 'closed',
+            $this->opens_at !== null && $this->opens_at->isFuture() => 'scheduled',
+            default => 'open',
+        };
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->status() === 'open';
+    }
+
+    public function needsCode(): bool
+    {
+        return $this->code !== null;
+    }
+
+    /** Capitals and spaces around it don't matter */
+    public function acceptsCode(?string $code): bool
+    {
+        return !$this->needsCode() || hash_equals($this->code, self::normaliseCode($code));
+    }
+
+    public static function normaliseCode(?string $code): string
+    {
+        return strtoupper(trim((string) $code));
+    }
+
+    public static function generateCode(): string
+    {
+        $code = '';
+
+        for ($i = 0; $i < 6; $i++) {
+            $code .= self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)];
+        }
+
+        return $code;
+    }
+
+    /** A UK time from a datetime-local input, as the UTC time to store */
+    public static function fromLocalInput(?string $time): ?Carbon
+    {
+        return $time ? Carbon::createFromFormat('!Y-m-d\TH:i', $time, self::TIMEZONE)->utc() : null;
+    }
+
+    /** A stored time as a datetime-local input shows it, in UK time */
+    public static function toLocalInput(?Carbon $time): string
+    {
+        return $time?->copy()->setTimezone(self::TIMEZONE)->format('Y-m-d\TH:i') ?? '';
+    }
+
+    /** A stored time in words, in UK time: "Friday 5 June 2026 at 18:00" */
+    public static function inWords(Carbon $time): string
+    {
+        return $time->copy()->setTimezone(self::TIMEZONE)->format('l j F Y \a\t H:i');
+    }
+}

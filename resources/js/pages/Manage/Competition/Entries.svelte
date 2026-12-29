@@ -25,8 +25,9 @@
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import RowIcon from "@/manage/components/RowIcon.svelte";
     import EmptyState from "@/manage/components/EmptyState.svelte";
-    import type { CompetitionHeader, CompetitionLeague, Entry, EntryClub, EntryTeam } from "@/manage/types";
-    import { Form, router } from "@inertiajs/svelte";
+    import type { CompetitionHeader, CompetitionLeague, Entry, EntryClub, EntryFormState, EntryTeam } from "@/manage/types";
+    import EntryFormStatus from "@/manage/entries/EntryFormStatus.svelte";
+    import { Form, Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
     import { closeOnBackdrop } from "@/manage/ui";
 
@@ -36,6 +37,7 @@
         clubs,
         teams,
         competitors,
+        entryForm,
         heatsUrl,
         seeds,
     }: {
@@ -46,6 +48,8 @@
         teams: EntryTeam[];
         /** Competitors without a team */
         competitors: Entry[];
+        /** Entering online. Null for those who can't set it up */
+        entryForm: { url: string; status: EntryFormState } | null;
         /** Null without access to Heats & Draws */
         heatsUrl: string | null;
         /** Null when the competition doesn't use seed times. With them on but not per event, one event */
@@ -335,6 +339,16 @@
     </section>
 
     {#snippet sidebar()}
+        {#if entryForm}
+            <section aria-labelledby="e-online" class="mb-10">
+                <div class="mb-2 flex items-center gap-3">
+                    <h2 id="e-online" class={heading}>Online entries</h2>
+                    <EntryFormStatus status={entryForm.status} />
+                </div>
+                <p class="text-[0.9375rem]/[1.6] text-v2-muted">Let people enter themselves, with a link you share.</p>
+                <Link href={entryForm.url} class="v2-btn v2-btn-sm mt-3">{entryForm.status === "off" ? "Set up" : "Entry form"}</Link>
+            </section>
+        {/if}
         <section aria-labelledby="e-leagues">
             <div class="mb-2 flex items-baseline justify-between gap-4">
                 <h2 id="e-leagues" class={heading}>Leagues</h2>

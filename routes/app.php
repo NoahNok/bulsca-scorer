@@ -17,6 +17,7 @@ use App\Http\Controllers\Manage\CompetitionDashboardController;
 use App\Http\Controllers\Manage\CompetitionEntriesController;
 use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
+use App\Http\Controllers\Manage\EntryFormController;
 use App\Http\Controllers\Manage\HeatsAndDrawsController;
 use App\Http\Controllers\Manage\HeatsController;
 use App\Http\Controllers\Manage\DrawsController;
@@ -117,6 +118,12 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::post('/officials/{official}/resend', [CompetitionOfficialsController::class, 'resend'])->whereNumber('official')->name('manage.competitions.officials.resend');
                 Route::post('/officials/{official}', [CompetitionOfficialsController::class, 'update'])->whereNumber('official')->name('manage.competitions.officials.update');
                 Route::delete('/officials/{official}', [CompetitionOfficialsController::class, 'destroy'])->whereNumber('official')->name('manage.competitions.officials.destroy');
+            });
+
+            // ENTRY FORM: how people enter online, set up by Organisers
+            Route::middleware('can:access,comp,"admin"')->group(function () {
+                Route::get('/entry-form', [EntryFormController::class, 'edit'])->name('manage.competitions.entry_form');
+                Route::post('/entry-form', [EntryFormController::class, 'update'])->name('manage.competitions.entry_form.update');
             });
 
             // ENTRIES & LEAGUES: one Svelte page, each entry and league saved on its own from a dialog
