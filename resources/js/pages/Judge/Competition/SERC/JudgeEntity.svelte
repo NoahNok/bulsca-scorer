@@ -26,11 +26,13 @@
     import Button from "@/components/Button.svelte";
     import EmptyState from "@/components/EmptyState.svelte";
     import GenericDialog from "@/components/GenericDialog.svelte";
+    import DraftNotice from "@/components/Judging/DraftNotice.svelte";
     import JudgeMarkingPoints from "@/components/Judging/SERC/JudgeMarkingPoints.svelte";
     import SignOffCheckbox from "@/components/Judging/SignOffCheckbox.svelte";
     import SectionLabel from "@/components/SectionLabel.svelte";
     import Spinner from "@/components/Spinner.svelte";
     import { confirm } from "@/lib/confirm";
+    import { draftKey, Drafts } from "@/lib/drafts.svelte";
 
     import { toastError } from "@/lib/toast.svelte";
 
@@ -59,7 +61,7 @@
         NotebookText,
     } from "@lucide/svelte";
 
-    // marks/notes stay as page state (derived from props), sent via transform
+    // marks/notes stay as page state (copied from props), sent via transform
     const http = useHttp().transform(() => ({ marks, notes }));
 
     let canLeaveWithoutConfirming = $state<boolean>(false);
@@ -88,8 +90,28 @@
     } = $props();
 
     // this is a store that holds the marks for each judge and marking point
-    let marks = $derived<ExisitingMarks>(existingMarks);
-    let notes = $derived<ExistingNotes>(existingNotes);
+    // Copied, not derived: Inertia replaces the props with a fresh copy just after the first load, which
+    // would undo a restored draft. Each team is a new visit, so the page remounts with its own marks
+    // svelte-ignore state_referenced_locally
+    let marks = $state<ExisitingMarks>($state.snapshot(existingMarks));
+    // svelte-ignore state_referenced_locally
+    let notes = $state<ExistingNotes>($state.snapshot(existingNotes));
+
+    // One per Objective, so adding or swapping one between visits still finds the others' drafts.
+    // Marks are fields by marking point id, with the note beside them
+    const drafts = new Drafts(() =>
+        judges.map((judge) => ({
+            key: draftKey(page.props.auth.user.id, competition.id, "marks", serc.id, judge.id, entity.id),
+            saved: { ...marks[judge.id], note: notes[judge.id] },
+            entered: () => ({ ...marks[judge.id], note: notes[judge.id] }),
+            fill: ({ note, ...filled }) => {
+                for (const [id, mark] of Object.entries(filled)) {
+                    marks[judge.id][Number(id)] = mark as number | null;
+                }
+                notes[judge.id] = note as ExistingNotes[number];
+            },
+        })),
+    );
 
     let hasSubmitted = $state(false);
 
@@ -132,6 +154,10 @@
             return;
         }
 
+        await send();
+    }
+
+    async function send() {
         const req = http.post(
             storeEntityMarks({
                 competition: competition.id,
@@ -143,6 +169,7 @@
         const success = await modalRef?.showFor(req);
 
         if (success) {
+            drafts.finish();
             canLeaveWithoutConfirming = true;
             modalRef?.setTitleAndMessage(
                 "Marks Submitted",
@@ -192,15 +219,16 @@
             href: Parameters<typeof router.visit>[0],
             options?: Parameters<typeof router.visit>[1],
         ) {
-            if (canLeaveWithoutConfirming) {
+            if (canLeaveWithoutConfirming || !drafts.unsent) {
                 return originalVisit(href, options);
             }
 
             const ok = await confirm({
                 title: "Leave page?",
-                description:
-                    "Are you sure you want to leave this page? Any unsubmitted marks will be lost!",
-                confirmLabel: "Yes",
+                description: drafts.stored
+                    ? "You haven't submitted these marks. They'll be saved on this phone for when you come back."
+                    : "Are you sure you want to leave this page? Any unsubmitted marks will be lost!",
+                confirmLabel: "Leave",
             });
 
             if (!ok) return; // cancel navigation
@@ -266,6 +294,8 @@
         ></div>
     </div>
 
+    <DraftNotice {drafts} what="marks" class="mt-4" />
+
     <form onsubmit={submit} novalidate class="mt-4 flex flex-col gap-4">
         {#each judges as judge (judge.id)}
             <JudgeMarkingPoints
@@ -286,6 +316,8 @@
         bind:this={modalRef}
         title="Submitting Marks"
         message="Submitting your marks..."
+        kept={drafts.stored ? "marks" : undefined}
+        onretry={send}
     >
         {#snippet success()}
             <Link

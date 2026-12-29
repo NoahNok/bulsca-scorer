@@ -248,6 +248,17 @@ class EventJudgeController extends Controller
         return $lanes->contains(fn($lane) => $lane->oofs->first()?->oof !== null);
     }
 
+    /**
+     * Whether the Places sent are already what's saved for every lane: the same submission again,
+     * after the reply to the first was lost.
+     */
+    private function matchesSaved($lanes, array $data): bool
+    {
+        $sent = collect($data)->mapWithKeys(fn($res) => [$res['entity']['id'] => $res['oof'] ?? null]);
+
+        return $lanes->every(fn($lane) => $lane->oofs->first()?->oof == $sent->get($lane->entity_id));
+    }
+
     public function markOOF(Competition $competition, CompetitionSpeedEvent $event, int $heat)
     {
         $pool = $this->requestedPool($competition);
@@ -286,7 +297,7 @@ class EventJudgeController extends Controller
         }
 
         abort_if(
-            !DigitalJudge::isClientHeadJudge($competition) && $this->hasPlaces($lanes),
+            !DigitalJudge::isClientHeadJudge($competition) && $this->hasPlaces($lanes) && !$this->matchesSaved($lanes, $data),
             409,
             'This heat has places — ask a referee to change them.'
         );

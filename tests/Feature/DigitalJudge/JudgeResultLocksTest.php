@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\DigitalJudge;
 
+use App\Models\Activity\Activity;
 use App\Models\Competition;
 use App\Models\CompetitionSpeedEvent;
 use App\Models\CompetitionTeam;
+use App\Models\DigitalJudge\JudgeNote;
 use App\Models\EventOOF;
 use App\Models\Orders\Heat;
 use App\Models\SERC;
@@ -59,6 +61,11 @@ class JudgeResultLocksTest extends TestCase
         $team->save();
 
         return $team;
+    }
+
+    private function activities(): int
+    {
+        return Activity::count();
     }
 
     // ---------------------------------------------------------------- Marks
@@ -122,6 +129,29 @@ class JudgeResultLocksTest extends TestCase
             ->assertJson(['message' => 'Already marked — ask a referee to change it.']);
 
         $this->assertEquals(7, $this->markFor($mp, $team));
+    }
+
+    public function test_the_same_marks_and_note_can_be_sent_again_after_a_lost_reply(): void
+    {
+        [$serc, $judge, $mp] = $this->serc();
+        $team = $this->team('A');
+        $url = route('judge.competition.serc.mark.store', [...$this->selectJudge($serc, $judge, $this->official), 'entity_id' => $team->id]);
+        $send = fn($mark, $note) => $this->postJson($url, ['marks' => [$judge->id => [$mp->id => $mark]], 'notes' => [$judge->id => $note]]);
+
+        $send(0, 'Slow start')->assertOk();
+        $activities = $this->activities();
+
+        $send(0, 'Slow start')->assertOk();
+        $this->assertSame($activities, $this->activities());
+        $this->assertSame(1, JudgeNote::count());
+
+        // anything different is still a change
+        $send(1, 'Slow start')->assertStatus(409);
+        $send(0, 'Fast start')->assertStatus(409);
+        $send(0, null)->assertStatus(409);
+
+        $this->assertEquals(0, $this->markFor($mp, $team));
+        $this->assertSame('Slow start', JudgeNote::first()->note);
     }
 
     public function test_a_referee_can_override_submitted_marks(): void
@@ -277,6 +307,24 @@ class JudgeResultLocksTest extends TestCase
 
         $this->actingAs($this->official)->get(route('judge.competition.event.oof.mark', $this->params($event)))
             ->assertRedirect(route('judge.competition.event.oof.select-heat', ['competition' => $this->comp->getSlug(), 'event' => $event]));
+    }
+
+    public function test_the_same_places_can_be_sent_again_after_a_lost_reply(): void
+    {
+        [$event, [$a, $b, $c]] = $this->heat(['A', 'B', 'C']);
+
+        // C didn't finish
+        $this->storePlaces($event, [$a->id => 1, $b->id => 2, $c->id => null], as: $this->official)->assertOk();
+        $activities = $this->activities();
+
+        $this->storePlaces($event, [$a->id => 1, $b->id => 2, $c->id => null], as: $this->official)
+            ->assertOk()
+            ->assertJson(['hasNextHeat' => false]);
+        $this->assertSame($activities, $this->activities());
+
+        $this->storePlaces($event, [$a->id => 1, $b->id => 2, $c->id => 3], as: $this->official)->assertStatus(409);
+        $this->storePlaces($event, [$a->id => 1], as: $this->official)->assertStatus(409);
+        $this->assertNull($this->placeFor($event, $c));
     }
 
     public function test_a_referee_can_change_places(): void

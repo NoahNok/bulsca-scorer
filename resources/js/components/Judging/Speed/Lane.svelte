@@ -12,8 +12,16 @@
         allowSingleDigit?: boolean;
     } = $props();
 
-    function validate(el: HTMLInputElement) {
-        const v = el.value.toUpperCase();
+    let input = $state<HTMLInputElement>();
+
+    // Follows the value rather than typing, so a half-typed time restored from a draft is checked
+    // too. Blank is left to `required`
+    $effect(() => {
+        if (input && typeof lane !== "number") validate(input, String(times[lane.entity.id] ?? ""));
+    });
+
+    function validate(el: HTMLInputElement, value: string) {
+        const v = value.toUpperCase();
 
         const isTime = /^\d{2}:\d{2}\.\d{2}$/.test(v);
         const isDigit = /^\d$/.test(v);
@@ -22,7 +30,7 @@
         const isOOT = v === "OOT";
 
         const ok =
-            isTime || (isDigit && allowSingleDigit) || isDNF || isDNS || isOOT;
+            v === "" || isTime || (isDigit && allowSingleDigit) || isDNF || isDNS || isOOT;
 
         el.setCustomValidity(ok ? "" : "Invalid result format");
     }
@@ -42,6 +50,7 @@
             {lane.entity.name}
         </span>
         <input
+            bind:this={input}
             class="w-32 shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-right font-mono text-base text-gray-900 sm:text-sm shadow-xs transition-all placeholder:text-gray-400 hover:border-gray-400 focus:border-se focus:ring-2 focus:ring-se/20 focus:outline-none user-invalid:border-red-400"
             type="text"
             inputmode="numeric"
@@ -51,8 +60,8 @@
             bind:value={times[lane.entity.id]}
             name={`mark[${lane.entity.id}]`}
             use:maska={{
-                mask: (input: string) => {
-                    const upper = input.toUpperCase();
+                mask: (typed: string) => {
+                    const upper = typed.toUpperCase();
 
                     if (upper.startsWith("D")) return "DNF";
                     if (upper.startsWith("O")) return "OOT";
@@ -67,7 +76,6 @@
                 },
                 eager: true,
             }}
-            oninput={(e) => validate(e.target as HTMLInputElement)}
             required
         />
     {/if}

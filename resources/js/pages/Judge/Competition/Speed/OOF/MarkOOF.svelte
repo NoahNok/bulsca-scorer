@@ -18,14 +18,16 @@
     import AppHead from "@/components/AppHead.svelte";
     import BackLink from "@/components/BackLink.svelte";
     import Button from "@/components/Button.svelte";
+    import DraftNotice from "@/components/Judging/DraftNotice.svelte";
     import SignOffCheckbox from "@/components/Judging/SignOffCheckbox.svelte";
     import SectionLabel from "@/components/SectionLabel.svelte";
     import { confirm } from "@/lib/confirm";
     import { toastInfo, toastSuccess } from "@/lib/toast.svelte";
 
-    import { heatLabel, heatQuery, laneCount } from "@/lib/heats";
+    import { draftKey, Drafts } from "@/lib/drafts.svelte";
+    import { heatKey, heatLabel, heatQuery, laneCount } from "@/lib/heats";
     import type { Competition, OOFHeat, OOFLane, SpeedEvent } from "@/types/base";
-    import { Link, useHttp } from "@inertiajs/svelte";
+    import { Link, page, useHttp } from "@inertiajs/svelte";
     import { ArrowRight, Check, House, Info, RefreshCcw } from "@lucide/svelte";
 
     let {
@@ -40,6 +42,21 @@
 
     let heat = $state(initialHeat);
 
+    const places = () =>
+        Object.fromEntries((heat.lanes ?? []).map((l) => [l.entity.id, l.oof ?? null]));
+
+    // Places only make sense together, so the whole heat is one field: all restored, or none
+    const drafts = new Drafts(() => [
+        {
+            key: draftKey(page.props.auth.user.id, competition.id, "places", event.id, heatKey(heat)),
+            saved: { places: places() },
+            entered: () => ({ places: places() }),
+            fill: (fields) => {
+                const filled = fields.places as ReturnType<typeof places>;
+                heat.lanes?.forEach((lane) => (lane.oof = filled[lane.entity.id]));
+            },
+        },
+    ]);
 
     let modalRef: ActionStatusModal | null = null;
 
@@ -50,9 +67,12 @@
         () => heat.lanes ?? [],
     );
 
-    async function submit(e: SubmitEvent) {
+    function submit(e: SubmitEvent) {
         e.preventDefault();
+        send();
+    }
 
+    async function send() {
         let req = http.post(
             storeOOF({
                 competition: competition,
@@ -69,6 +89,7 @@
         const success = await modalRef?.showFor(req);
 
         if (success) {
+            drafts.finish();
             modalRef?.setTitleAndMessage(
                 "Order of Finish Submitted",
                 hasNextHeat
@@ -80,7 +101,7 @@
 
 
     // carry on after any places already saved for this heat
-    let currentPlace = $state<number>(
+    const currentPlace = $derived<number>(
         Math.max(0, ...(heat.lanes ?? []).map((l) => l.oof ?? 0)) + 1,
     );
 
@@ -91,7 +112,6 @@
         }
 
         lane.oof = currentPlace;
-        currentPlace++;
     }
 
     async function reassign() {
@@ -111,7 +131,6 @@
             lane.oof = null;
         });
 
-        currentPlace = 1;
         toastSuccess("Order of finish reset.");
     }
 
@@ -143,6 +162,8 @@
             be left blank.
         </p>
     </div>
+
+    <DraftNotice {drafts} what="places" class="mt-3" />
 
     <div class="mt-4 mb-2 flex items-center justify-between gap-3">
         <SectionLabel>Lanes</SectionLabel>
@@ -221,6 +242,8 @@
         bind:this={modalRef}
         title="Submitting Order of Finish"
         message="Submitting your order of finish..."
+        kept={drafts.stored ? "places" : undefined}
+        onretry={send}
     >
         {#snippet success()}
             {#if hasNextHeat}
