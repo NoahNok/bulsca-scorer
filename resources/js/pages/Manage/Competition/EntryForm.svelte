@@ -1,0 +1,239 @@
+<!--
+    A competition's Entry form (manage.competitions.entry_form, Organisers only), under Entries & Leagues in
+    CompetitionLayout: whether people can enter online and when, who enters and what they fill in, an optional
+    Entry code, and limits that only warn. One form, one Save. The link to share is beside it.
+-->
+<script lang="ts">
+    import { update } from "@/actions/App/Http/Controllers/Manage/EntryFormController";
+    import { toastError, toastSuccess } from "@/lib/toast.svelte";
+    import Alert from "@/manage/components/Alert.svelte";
+    import Field from "@/manage/components/Field.svelte";
+    import PageHeading from "@/manage/components/PageHeading.svelte";
+    import SidebarPage from "@/manage/components/SidebarPage.svelte";
+    import Switch from "@/manage/components/Switch.svelte";
+    import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
+    import EntryFormStatus from "@/manage/entries/EntryFormStatus.svelte";
+    import type { CompetitionHeader, EntryFormState } from "@/manage/types";
+    import { entries } from "@/routes/manage/competitions";
+    import { Form, router } from "@inertiajs/svelte";
+    import { tick } from "svelte";
+
+    type Enters = "club" | "team" | "individual";
+
+    let {
+        competition,
+        form,
+        status,
+        link,
+        newCode,
+        usesSeeds,
+        hasLeagues,
+    }: {
+        competition: CompetitionHeader;
+        form: {
+            enabled: boolean;
+            /** UK times, as a datetime-local input takes them */
+            opens_at: string;
+            closes_at: string;
+            enters: Enters;
+            ask_competitors: boolean;
+            ask_leagues: boolean;
+            ask_seeds: boolean;
+            intro: string | null;
+            club_limit: number | null;
+            team_limit: number | null;
+            competitor_limit: number | null;
+            code: string | null;
+        };
+        status: EntryFormState;
+        /** The public page to share */
+        link: string;
+        /** A fresh Entry code, not saved */
+        newCode: string;
+        usesSeeds: boolean;
+        hasLeagues: boolean;
+    } = $props();
+
+    const ENTERS: { id: Enters; label: string; hint: string }[] = [
+        { id: "club", label: "Clubs", hint: "One person enters their club, with all its teams." },
+        { id: "team", label: "Teams", hint: "One person enters a team, or a few." },
+        { id: "individual", label: "Individuals", hint: "People enter themselves, or others, with no team." },
+    ];
+
+    // svelte-ignore state_referenced_locally
+    let enters = $state<Enters>(form.enters);
+    // svelte-ignore state_referenced_locally
+    let needsCode = $state(form.code !== null);
+    // svelte-ignore state_referenced_locally
+    let code = $state(form.code ?? newCode);
+
+    let codeRow = $state<HTMLElement>();
+
+    // Setting the value from here fires nothing, so tell the form it changed
+    async function generate() {
+        code = newCode;
+        await tick();
+        codeRow?.querySelector("input")?.dispatchEvent(new Event("input", { bubbles: true }));
+        // the next one, ready for another click
+        router.reload({ only: ["newCode"] });
+    }
+
+    async function copy(text: string, what: string) {
+        try {
+            await navigator.clipboard.writeText(text);
+            toastSuccess(`${what} copied`);
+        } catch {
+            toastError(`Couldn't copy the ${what.toLowerCase()}`, "Select it and copy it by hand.");
+        }
+    }
+
+    const heading = "text-lg font-extrabold uppercase";
+    const lead = "mt-[0.35rem] mb-4 text-[0.9375rem]/[1.6] text-v2-muted";
+    const section = "border-t border-v2-border pt-6 mt-8 first:mt-0 first:border-0 first:pt-0";
+    const fieldGrid = "grid gap-4 *:mt-0 sm:grid-cols-2";
+</script>
+
+<svelte:head>
+    <title>Entry form - {competition.name} - Scoring.Events</title>
+</svelte:head>
+
+<PageHeading
+    back={{ href: entries(competition.id).url, label: "Entries & Leagues" }}
+    title="Entry form"
+    lead="Let people enter online. Nothing joins the competition until you accept it."
+>
+    {#snippet badges()}<EntryFormStatus {status} />{/snippet}
+</PageHeading>
+
+<SidebarPage sticky>
+    <Form action={update(competition.id)} options={{ preserveScroll: true }} setDefaultsOnSuccess>
+        {#snippet children({ errors, processing, isDirty })}
+            <section class={section} aria-labelledby="ef-when">
+                <h3 id="ef-when" class="mb-4 {heading}">When</h3>
+                <Switch name="enabled" label="Take entries online" checked={form.enabled} hint="While it's off, the link doesn't work." />
+                <div class="mt-5 {fieldGrid}">
+                    <Field id="ef-opens_at" name="opens_at" type="datetime-local" label="Opens" value={form.opens_at} hint="UK time. Leave it empty to open straight away." error={errors.opens_at} />
+                    <Field id="ef-closes_at" name="closes_at" type="datetime-local" label="Closes" value={form.closes_at} hint="UK time." error={errors.closes_at} />
+                </div>
+            </section>
+
+            <section class={section} aria-labelledby="ef-who">
+                <h3 id="ef-who" class="mb-4 {heading}">Who enters</h3>
+                <div role="radiogroup" aria-labelledby="ef-who">
+                    {#each ENTERS as option (option.id)}
+                        <label class="v2-check items-start">
+                            <input type="radio" name="enters" value={option.id} bind:group={enters} class="mt-[0.2rem] shrink-0" />
+                            <span>
+                                <span class="font-semibold">{option.label}</span>
+                                <span class="v2-hint block">{option.hint}</span>
+                            </span>
+                        </label>
+                    {/each}
+                </div>
+                {#if errors.enters}<p class="v2-error mt-2">{errors.enters}</p>{/if}
+            </section>
+
+            <section class={section} aria-labelledby="ef-ask">
+                <h3 id="ef-ask" class={heading}>What they fill in</h3>
+                <p class={lead}>Names are always asked for.</p>
+                {#if enters === "individual"}
+                    <!-- competitors are the entry itself, so keep what's saved for if they switch back -->
+                    <input type="hidden" name="ask_competitors" value={form.ask_competitors ? 1 : 0} />
+                {:else}
+                    <Switch name="ask_competitors" label="Competitors in each team" checked={form.ask_competitors} />
+                {/if}
+                <Switch
+                    name="ask_leagues"
+                    label="Leagues"
+                    checked={form.ask_leagues}
+                    hint={hasLeagues ? undefined : "This competition has no leagues yet, so they won't be asked for until you add some."}
+                />
+                {#if usesSeeds}
+                    <Switch name="ask_seeds" label="Seed times" checked={form.ask_seeds} hint="For the speed events that take them." />
+                {/if}
+            </section>
+
+            <section class={section} aria-labelledby="ef-intro">
+                <h3 id="ef-intro" class="mb-4 {heading}">Details</h3>
+                <div class="v2-field">
+                    <label for="ef-intro-text">What people should know</label>
+                    <textarea
+                        id="ef-intro-text"
+                        name="intro"
+                        class={["v2-input w-full", errors.intro && "is-invalid"]}
+                        rows="6"
+                        maxlength="5000"
+                        aria-invalid={errors.intro ? "true" : undefined}
+                        aria-describedby="ef-intro-hint">{form.intro ?? ""}</textarea
+                    >
+                    <span id="ef-intro-hint" class="v2-hint">Shown to anyone with the link, before they sign in.</span>
+                    {#if errors.intro}<span class="v2-error">{errors.intro}</span>{/if}
+                </div>
+            </section>
+
+            <section class={section} aria-labelledby="ef-code">
+                <h3 id="ef-code" class="mb-4 {heading}">Entry code</h3>
+                <Switch name="needs_code" label="Ask for a code" bind:checked={needsCode} hint="Only people you give it to can start an entry. Changing it doesn't affect anyone who already has." />
+                {#if needsCode}
+                    <div bind:this={codeRow} class="mt-5 max-w-sm">
+                        <Field
+                            id="ef-code-value"
+                            name="code"
+                            label="Code"
+                            value={code}
+                            oninput={(event) => (code = event.currentTarget.value)}
+                            maxlength={20}
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            spellcheck={false}
+                            style="text-transform: uppercase"
+                            hint="4 to 20 letters and digits. Your own can be easier to guess than a generated one."
+                            error={errors.code}
+                        />
+                        <div class="mt-3 flex gap-2">
+                            <button type="button" class="v2-btn v2-btn-sm" onclick={generate}>Generate</button>
+                            <button type="button" class="v2-btn v2-btn-sm" onclick={() => copy(code.trim().toUpperCase(), "Code")}>Copy</button>
+                        </div>
+                    </div>
+                {/if}
+            </section>
+
+            <section class={section} aria-labelledby="ef-limits">
+                <h3 id="ef-limits" class={heading}>Limits</h3>
+                <p class={lead}>You're warned when accepting an entry goes over one. People can still enter.</p>
+                <div class="grid gap-4 *:mt-0 sm:grid-cols-3">
+                    {#each [["club_limit", "Clubs"], ["team_limit", "Teams"], ["competitor_limit", "Competitors"]] as const as [name, label] (name)}
+                        <Field id="ef-{name}" {name} type="number" {label} min={1} inputmode="numeric" placeholder="No limit" value={form[name] === null ? "" : String(form[name])} error={errors[name]} />
+                    {/each}
+                </div>
+            </section>
+
+            <UnsavedChanges dirty={isDirty} />
+            <div class="mt-8 flex items-center justify-end gap-4">
+                {#if isDirty}<span class="text-sm font-semibold text-v2-muted">Unsaved changes</span>{/if}
+                <button type="submit" class="v2-btn v2-btn-primary" disabled={processing}>Save entry form</button>
+            </div>
+        {/snippet}
+    </Form>
+
+    {#snippet sidebar()}
+        <section aria-labelledby="ef-share">
+            <h3 id="ef-share" class={heading}>Share</h3>
+            {#if status === "off"}
+                <p class={lead}>Turn on online entries and save to get the link.</p>
+            {:else}
+                <p class={lead}>Send this to the people you want to enter.</p>
+                <p class="mb-3 rounded-lg bg-v2-sunk px-3 py-2 text-sm wrap-anywhere">{link}</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="v2-btn v2-btn-sm" onclick={() => copy(link, "Link")}>Copy link</button>
+                    <a href={link} class="v2-btn v2-btn-sm" target="_blank" rel="noopener">Open</a>
+                </div>
+                {#if form.code}
+                    <div class="mt-4">
+                        <Alert tone="info">They'll need the code {form.code} too. It isn't shown on the page.</Alert>
+                    </div>
+                {/if}
+            {/if}
+        </section>
+    {/snippet}
+</SidebarPage>

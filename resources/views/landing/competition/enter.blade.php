@@ -1,0 +1,56 @@
+{{--
+    Entering a competition online: what an Organiser's Entry form asks for and when it's open. The link they
+    share, so it isn't one of the tabs or indexed. Entering itself is on app., where people sign in.
+--}}
+@extends('landing.competition.layout')
+
+@section('title', 'Enter ' . $comp->name)
+
+@section('v2-meta')
+    <meta name="robots" content="noindex">
+@endsection
+
+@section('comp-content')
+    <div class="grid gap-10 md:grid-cols-[2fr_1fr]">
+        <section aria-labelledby="enter-title">
+            <div class="v2-section-head">
+                <h2 id="enter-title">Enter</h2>
+            </div>
+
+            @if ($form->status() === 'closed')
+                <p class="v2-empty">Entries closed on {{ $form::inWords($form->closes_at) }}. Contact the Organiser if you still
+                    want to enter.</p>
+            @elseif ($form->status() === 'scheduled')
+                <p class="v2-empty">Entries open on {{ $form::inWords($form->opens_at) }}. Come back to this page then.</p>
+            @endif
+
+            @if ($form->intro)
+                <div class="v2-prose mt-6">
+                    <p>{!! nl2br(e($form->intro)) !!}</p>
+                </div>
+            @endif
+        </section>
+
+        <section aria-labelledby="enter-details">
+            <div class="v2-section-head">
+                <h2 id="enter-details">What you need</h2>
+            </div>
+            <dl class="v2-details">
+                <dt>Who enters</dt>
+                <dd>{{ $who }}</dd>
+                <dt>Have ready</dt>
+                <dd>{{ $needs }}</dd>
+                @if ($form->needsCode())
+                    <dt>Entry code</dt>
+                    <dd>You'll need the code from the Organiser.</dd>
+                @endif
+                @if ($form->status() === 'scheduled')
+                    <dt>Opens</dt>
+                    <dd>{{ $form::inWords($form->opens_at) }}</dd>
+                @endif
+                <dt>Closes</dt>
+                <dd>{{ $form::inWords($form->closes_at) }} (UK time)</dd>
+            </dl>
+        </section>
+    </div>
+@endsection

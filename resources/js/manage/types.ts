@@ -133,6 +133,9 @@ export type Entry = {
 
 export type EntryTeam = Entry & { competitors: Entry[] };
 
+/** Whether a competition's Entry form is taking entries */
+export type EntryFormState = "off" | "scheduled" | "open" | "closed";
+
 export type EntryClub = { id: number; name: string; teams: EntryTeam[] };
 
 /** A competition's league, with how many teams and competitors are in it */
