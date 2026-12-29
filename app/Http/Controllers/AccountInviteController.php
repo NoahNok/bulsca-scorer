@@ -21,16 +21,18 @@ class AccountInviteController extends Controller
 {
 
 
-    public function show(AccountInvite $invite, string $email)
+    public function show(Request $request, AccountInvite $invite, string $email)
     {
 
         if (!self::isUsable($invite, $email)) {
             return self::invalidInvite();
         }
 
-        $user = $invite->getUser();
+        $user = $invite->getSignInUser();
 
         if ($user) {
+            // invites sent before official-only accounts were made full when invited
+            $user->makeFullAccount();
 
             if (!Auth::check()) {
                 return redirect()->guest(route('login'));
@@ -41,6 +43,8 @@ class AccountInviteController extends Controller
             }
         } elseif (Auth::check()) {
             return self::wrongAccount();
+        } elseif (!self::canSetUpAccount($request, $invite)) {
+            return self::invalidInvite();
         }
 
         return Inertia::render($user ? 'Manage/Auth/InviteExistingAccount' : 'Manage/Auth/InviteNewAccount', [
@@ -50,6 +54,10 @@ class AccountInviteController extends Controller
                 'name' => $invite->getName(),
                 'to' => $invite->to instanceof Organisation ? 'organisation' : 'competition',
             ],
+            // an unclaimed official-only account's name, which the new account form starts with
+            'accountName' => $user ? null : $invite->getUser()?->name,
+            // the emailed link's secret, which the new account forms send back
+            'token' => $user ? null : $request->query('token'),
         ]);
     }
 
@@ -83,16 +91,21 @@ class AccountInviteController extends Controller
 
     public function acceptNewAccount(AccountInviteNewAccountRequest $request, AccountInvite $invite, string $email)
     {
-        if ($redirect = $this->rejectForNewAccount($invite, $email)) {
+        if ($redirect = $this->rejectForNewAccount($request, $invite, $email)) {
             return $redirect;
         }
 
         $validated = $request->validated();
 
-        $user = new User();
+        // an unclaimed official-only account becomes theirs: the link's secret shows they own the email
+        $user = $invite->getUser() ?? new User();
         $user->name = $validated['name'];
         $user->email = $invite->email;
         $user->password = Hash::make($validated['password']);
+        $user->judge_only = false;
+        if ($invite->hasToken($request->query('token'))) {
+            $user->email_verified_at ??= now();
+        }
         $user->save();
 
         if (!$invite->to instanceof IInvitable) {
@@ -109,9 +122,9 @@ class AccountInviteController extends Controller
         return Inertia::location($redirect->getTargetUrl());
     }
 
-    public function declineNewAccount(AccountInvite $invite, string $email)
+    public function declineNewAccount(Request $request, AccountInvite $invite, string $email)
     {
-        if ($redirect = $this->rejectForNewAccount($invite, $email)) {
+        if ($redirect = $this->rejectForNewAccount($request, $invite, $email)) {
             return $redirect;
         }
 
@@ -134,7 +147,7 @@ class AccountInviteController extends Controller
             return redirect()->guest(route('login'));
         }
 
-        if (Auth::user()->id != $invite->getUser()?->id) {
+        if (Auth::user()->id != $invite->getSignInUser()?->id) {
             return self::wrongAccount();
         }
 
@@ -144,17 +157,39 @@ class AccountInviteController extends Controller
     /**
      * Only a guest holding the invite's own link can accept or decline it with a new account.
      */
-    private function rejectForNewAccount(AccountInvite $invite, string $email)
+    private function rejectForNewAccount(Request $request, AccountInvite $invite, string $email)
     {
         if (!self::isUsable($invite, $email)) {
             return self::invalidInvite();
+        }
+
+        // the email has an account they can sign in to, so the invite is accepted from that
+        if ($invite->getSignInUser()) {
+            return redirect()->route('invite.show', [$invite, $email]);
         }
 
         if (Auth::check()) {
             return self::wrongAccount();
         }
 
+        if (!self::canSetUpAccount($request, $invite)) {
+            return self::invalidInvite();
+        }
+
         return null;
+    }
+
+    /**
+     * Setting up an account needs the secret from the emailed link, as the invite's Organisers know the rest
+     * of it. Invites sent before links had one can still make a new account, but not claim an existing one.
+     */
+    private static function canSetUpAccount(Request $request, AccountInvite $invite): bool
+    {
+        if ($invite->token === null) {
+            return $invite->getUser() === null;
+        }
+
+        return $invite->hasToken($request->query('token'));
     }
 
     /**
@@ -196,15 +231,21 @@ class AccountInviteController extends Controller
     public static function invite(string $email, Model $to, array $details)
     {
 
+        // an official-only account can't sign in to the Management app to accept, so it's made a full one.
+        // An unclaimed one is left: it has no password to sign in with, so it's claimed from the invite page.
         $user = User::where('email', $email)->first();
+        if ($user && !$user->isUnclaimed()) {
+            $user->makeFullAccount();
+        }
 
         $ac = new AccountInvite();
         $ac->email = $email;
         $ac->to_type = get_class($to);
         $ac->to_id = $to->id;
         $ac->details = $details;
+        $token = $ac->generateToken();
         $ac->save();
 
-        Mail::to($email)->send(new AccountInviteMail($to, route('invite.show', [$ac->id, $email])));
+        Mail::to($email)->send(new AccountInviteMail($to, route('invite.show', [$ac->id, $email, 'token' => $token])));
     }
 }

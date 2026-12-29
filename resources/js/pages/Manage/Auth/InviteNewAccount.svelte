@@ -1,6 +1,7 @@
 <!--
     An Invite for someone without an account: accepting it creates their account and makes them an
-    Organiser of the competition or organisation. Someone who already has one gets InviteExistingAccount.
+    Organiser of the competition or organisation. Someone who already has one gets InviteExistingAccount,
+    except an unclaimed official-only account (accountName set), which this claims with a password.
 -->
 <script lang="ts">
     import {
@@ -15,6 +16,8 @@
 
     let {
         invite,
+        accountName = null,
+        token = null,
     }: {
         invite: {
             id: string;
@@ -22,9 +25,13 @@
             name: string;
             to: "competition" | "organisation";
         };
+        accountName?: string | null;
+        /** The emailed link's secret, sent back to show they own the email */
+        token?: string | null;
     } = $props();
 
     const args = $derived({ invite: invite.id, email: invite.email });
+    const options = $derived(token ? { query: { token } } : undefined);
 
     let declineDialog = $state<DeclineInviteDialog>();
 </script>
@@ -36,11 +43,11 @@
 <h1 class="a-title">Join {invite.name}</h1>
 <p class="a-lead">
     You've been invited to join a {invite.to}. Choose a name and password for
-    your new account.
+    {accountName ? "your account" : "your new account"}.
 </p>
 
 <Form
-    action={acceptNewAccount(args)}
+    action={acceptNewAccount(args, options)}
     resetOnError={["password", "password_confirmation"]}
     class="a-form"
 >
@@ -58,6 +65,7 @@
             id="name"
             name="name"
             label="Name"
+            value={accountName ?? undefined}
             autocomplete="name"
             required
             minlength={3}
@@ -83,7 +91,7 @@
             required
         />
 
-        <SubmitButton {processing}>Accept and create account</SubmitButton>
+        <SubmitButton {processing}>{accountName ? "Accept and set password" : "Accept and create account"}</SubmitButton>
         <LegalNotice />
     {/snippet}
 </Form>
@@ -98,5 +106,5 @@
 
 <DeclineInviteDialog
     bind:this={declineDialog}
-    action={declineNewAccount(args)}
+    action={declineNewAccount(args, options)}
 />
