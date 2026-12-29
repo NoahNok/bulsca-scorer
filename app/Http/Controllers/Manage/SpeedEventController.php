@@ -39,11 +39,7 @@ class SpeedEventController extends Controller
             'league' => $league?->id,
             // Null until the event has scoring set up
             'results' => $schema ? fn () => $this->rankedResults($comp, $event, $league) : null,
-            'conflicts' => fn () => collect($heats->anyTimeAndOofConflicts($event))
-                ->map(fn ($rows, $heat) => [
-                    'heat' => $heat,
-                    'rows' => collect($rows)->map(fn ($row) => collect($row)->only('lane', 'entity_name', 'time', 'oof')),
-                ])->values(),
+            'conflicts' => fn () => array_values($heats->anyTimeAndOofConflicts($event)),
             'eventsUrl' => route('manage.competitions.events', $comp),
             'printUrl' => route('comps.view.events.speeds.printResults', [$comp, $event]),
         ]);

@@ -61,8 +61,8 @@
     {#if hasWarnings}
         <p class="flex items-start gap-2 text-sm text-amber-800">
             <TriangleAlert size={16} class="mt-0.5 shrink-0" />
-            Some results are missing or have pending DQs/penalties. Check the
-            summary at the top before confirming.
+            Some results need checking. See the summary at the top before
+            confirming.
         </p>
     {/if}
 

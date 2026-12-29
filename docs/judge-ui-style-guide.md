@@ -190,7 +190,8 @@ dot colours from `timelineDotClass`; a SUBMITTED entry coming from REJECTED read
 button, confirmed, which deletes it for everyone), and
 `Judging/ConfirmResults/*` for the head ref's Confirm Results pages:
 `ConfirmResultsSummary` (fact strip + amber warning panel), `HeatResultsCard`
-(a speed heat: lane, OOF, time, violations), `SERCEntityResultsCard` (one team's
+(a speed heat: lane, OOF, time, violations; when its times and order of finish
+disagree, an amber panel linking to both marking pages and `bg-amber-50` lanes), `SERCEntityResultsCard` (one team's
 marks per judge, totals, violations, notes), `ViolationList` (applied DQs/penalties
 and pending submissions with their descriptions) and `ConfirmResultsPanel` (sign-off,
 submit and `ActionStatusModal`).
@@ -308,8 +309,8 @@ middleware) show results in draw/heat order for checking, then confirm the event
 Shape: title + `BackLink`, `SectionLabel`, `ConfirmResultsSummary`, an `Info` panel,
 then an `<InfiniteScroll>` of result cards. The `next` snippet shows a `Spinner`
 while `hasMore`, and only reveals `ConfirmResultsPanel` once every page has loaded,
-so the head ref has to scroll past every result before confirming. Missing results
-and pending submissions warn (amber) but don't block confirmation.
+so the head ref has to scroll past every result before confirming. Missing results,
+pending submissions and heats whose times and order of finish disagree warn (amber) but don't block confirmation.
 
 Missing values in results use an amber `–` rather than gray, since they need attention.
 

@@ -19,12 +19,16 @@
         class?: string;
     } = $props();
 
+    let conflicts = $derived(summary.conflicts ?? []);
+
     let warnings = $derived(
         [
             summary.missing > 0 &&
                 `${summary.missing} ${summary.missing === 1 ? "entry is" : "entries are"} missing results.`,
             (summary.missingOof ?? 0) > 0 &&
                 `${summary.missingOof} heat${summary.missingOof === 1 ? " has" : "s have"} no order of finish.`,
+            conflicts.length > 0 &&
+                `Times and order of finish disagree in ${new Intl.ListFormat("en-GB").format(conflicts)}.`,
         ].filter(Boolean) as string[],
     );
 </script>

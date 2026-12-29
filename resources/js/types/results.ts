@@ -27,6 +27,7 @@ export type ConfirmSummary = {
     missing: number
     pending: number
     missingOof?: number
+    conflicts?: string[] // heats whose times and places disagree, by label
 }
 
 export type ConfirmLane = { lane: number } & (
@@ -36,6 +37,7 @@ export type ConfirmLane = { lane: number } & (
         oof: number | null
         result: string | null
         resultIsDq: boolean
+        conflict: boolean // its time and place disagree with the rest of the heat
     } & EntityViolations)
 )
 

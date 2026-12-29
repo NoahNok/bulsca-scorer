@@ -17,6 +17,7 @@ use App\Models\PenaltyCode;
 use App\Models\SERC;
 use App\Models\SERCResult;
 use App\Models\SpeedResult;
+use App\Services\HeatService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
@@ -33,6 +34,8 @@ class ConfirmResultsController extends Controller
 
     // Per request cache of DQ/penalty code descriptions, keyed "DQ12" / "P3"
     private array $codeMessages = [];
+
+    public function __construct(private HeatService $heatService) {}
 
     public function serc(Competition $competition, SERC $serc)
     {
@@ -217,8 +220,17 @@ class ConfirmResultsController extends Controller
             'entities' => $lanes,
             'missing' => max($lanes - $withResult, 0),
             'missingOof' => max($heats - $heatsWithOof, 0),
+            'conflicts' => array_column($this->conflicts($event), 'heat'),
             'pending' => $this->pendingSubmissionsQuery($event)->count(),
         ];
+    }
+
+    /**
+     * The event's heats whose Times and Places disagree, worked out once for the summary and the list.
+     */
+    private function conflicts(CompetitionSpeedEvent $event): array
+    {
+        return once(fn() => $this->heatService->anyTimeAndOofConflicts($event));
     }
 
     private function eventHeats(Competition $competition, CompetitionSpeedEvent $event)
@@ -249,8 +261,10 @@ class ConfirmResultsController extends Controller
         $isRopeThrow = $event->getName() == 'Rope Throw';
         $maxLanes = $competition->max_lanes;
         $lanesByHeat = $lanes->groupBy($heatKey);
+        $conflicts = $this->conflicts($event);
 
-        return $heats->through(function ($row) use ($lanesByHeat, $heatKey, $results, $violations, $isRopeThrow, $maxLanes) {
+        return $heats->through(function ($row) use ($lanesByHeat, $heatKey, $results, $violations, $isRopeThrow, $maxLanes, $conflicts) {
+            $conflictLanes = array_column($conflicts[$heatKey($row)]['rows'] ?? [], 'lane');
             $heatLanes = $lanesByHeat->get($heatKey($row), collect())->keyBy('lane');
             $pool = $heatLanes->first()?->getPool;
             $laneCount = max($pool?->lanes ?? $maxLanes, $heatLanes->keys()->max() ?? 0);
@@ -281,6 +295,7 @@ class ConfirmResultsController extends Controller
                         ? $resultDq['label']
                         : SpeedResult::confirmFormattedResult($results->get($key)?->result, $isRopeThrow),
                     'resultIsDq' => (bool) $resultDq,
+                    'conflict' => in_array($l, $conflictLanes),
                     ...$laneViolations,
                 ];
             }
