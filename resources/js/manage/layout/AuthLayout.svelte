@@ -16,7 +16,8 @@
     // the band's line for each page
     const headlines: Record<string, string> = {
         "Manage/Auth/SignIn": "Run the day. We'll keep the score.",
-        "Manage/Auth/Register": "Accounts come by invite.",
+        "Manage/Auth/Register": "Take your marks.",
+        "Manage/Auth/ConfirmEmail": "Nearly there.",
         "Manage/Auth/InviteNewAccount": "You're on the team.",
         "Manage/Auth/InviteExistingAccount": "You're on the team.",
         "Manage/Auth/ForgotPassword": "Happens to the best of us.",
@@ -69,7 +70,7 @@
 </div>
 
 <style>
-    /* The pages' shared parts, used by all five: title, lead, and the form below them */
+    /* The pages' shared parts, used by all of them: title, lead, and the form below them */
     .a-content :global(.a-title) {
         font-weight: 800;
         font-size: 1.75rem;

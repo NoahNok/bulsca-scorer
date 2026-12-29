@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\DigitalJudge\Auth;
 
+use App\Http\Controllers\Concerns\RegistersAccounts;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
@@ -11,7 +12,7 @@ use Inertia\Inertia;
 
 class LoginController extends Controller
 {
-    use SendsLoginPins;
+    use RegistersAccounts;
 
     public function login(Request $request)
     {
@@ -33,7 +34,7 @@ class LoginController extends Controller
             return back()->withInput();
         }
 
-        if ($error = $this->throttlePinSend($request)) {
+        if ($error = $this->throttlePinSend($request, (string) $request->input('email'))) {
             return back()->withErrors(['email' => $error])->withInput();
         }
 
@@ -64,10 +65,6 @@ class LoginController extends Controller
 
             if ($result->isOk()) {
                 // a correct PIN proves they own the email (this also finishes signing up)
-                if (!$judge->hasVerifiedEmail()) {
-                    $judge->markEmailAsVerified();
-                }
-
                 $this->completeRegistration($request, $judge);
 
                 // it is best practice to regenerate the session id after a login
@@ -87,7 +84,7 @@ class LoginController extends Controller
             }
         }
 
-        if ($error = $this->throttlePinSend($request)) {
+        if ($error = $this->throttlePinSend($request, (string) $request->input('email'))) {
             // resending from the PIN stage keeps the judge on that stage
             return Inertia::render("Judge/Auth/Login", [
                 'stage'      => $request->boolean('resend') ? 'pin' : 'email',
@@ -105,23 +102,6 @@ class LoginController extends Controller
             'email'      => $request->email,
             'registered' => $request->boolean('registered'),
         ]);
-    }
-
-    /**
-     * Save the name and password from a registration made in this session, now the PIN has
-     * proved they own the email.
-     */
-    private function completeRegistration(Request $request, User $judge): void
-    {
-        $pending = $request->session()->pull(RegisterController::PENDING_SESSION_KEY);
-
-        if (!$pending || $pending['user_id'] !== $judge->id) {
-            return;
-        }
-
-        $judge->name = $pending['name'];
-        $judge->password = $pending['password'];
-        $judge->save();
     }
 
     public function loginPassword(LoginRequest $request)
@@ -143,7 +123,7 @@ class LoginController extends Controller
                 'registered' => true,
             ];
 
-            if ($error = $this->throttlePinSend($request)) {
+            if ($error = $this->throttlePinSend($request, (string) $request->input('email'))) {
                 return Inertia::render("Judge/Auth/Login", [...$props, 'errors' => ['pin' => $error]]);
             }
 

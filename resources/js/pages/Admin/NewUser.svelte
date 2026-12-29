@@ -1,7 +1,7 @@
 <!--
     New user (manage.admin.users.create), in AdminLayout: makes an account that's verified from the start, so
     its email doesn't have to be real, for temporary or shared accounts that sign in with a sign-in QR code.
-    Name, email, an optional password, and a Full account switch (off: official-only, Digital Judge only).
+    Name, email, an optional password, and a Full account switch (off: a Basic account).
     Nothing is emailed. Saving opens the new user's page.
 -->
 <script lang="ts">
@@ -39,7 +39,7 @@
         <Switch
             name="full_account"
             label="Full account"
-            hint="Can also sign in here to run competitions and organisations. Off, it's official-only: Digital Judge only."
+            hint="Can also run competitions and organisations. Off, it's a Basic account: entering competitions and the Digital Judge."
         />
         <div class="flex flex-wrap items-center gap-4">
             <div class="w-full sm:w-48"><SubmitButton {processing} variant="accent">Add user</SubmitButton></div>

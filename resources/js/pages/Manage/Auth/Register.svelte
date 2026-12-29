@@ -1,31 +1,67 @@
 <!--
-    Open sign-up is off: accounts come from an Invite, sent by an Organiser. Officials make their own
-    account in the Digital Judge.
+    Sign up for a Basic account: entering competitions and the Digital Judge. A PIN sent to their email
+    (ConfirmEmail) finishes it. Organisers get a Full account from an Invite instead.
 -->
 <script lang="ts">
+    import { store } from "@/actions/App/Http/Controllers/Auth/RegisteredUserController";
+    import Field from "@/manage/components/Field.svelte";
+    import LegalNotice from "@/manage/components/LegalNotice.svelte";
+    import SubmitButton from "@/manage/components/SubmitButton.svelte";
     import { login } from "@/routes";
-    import judge from "@/routes/judge";
-    import { Link, page } from "@inertiajs/svelte";
+    import { Form, Link, page } from "@inertiajs/svelte";
 </script>
 
 <svelte:head>
-    <title>Accounts are by invite - Scoring.Events</title>
+    <title>Create an account - Scoring.Events</title>
 </svelte:head>
 
-<h1 class="a-title">Accounts are by invite</h1>
-<p class="a-lead">
-    An Organiser adds you to their competition or organisation by email. The invite has a link that sets up your
-    account.
-</p>
-<p class="a-lead">
-    Want to run a competition on Scoring.Events? Email
-    <a href="mailto:{page.props.legal.contactEmail}" class="v2-link-inline">{page.props.legal.contactEmail}</a>.
-</p>
+<h1 class="a-title">Create an account</h1>
+<p class="a-lead">Enter competitions, and officiate at them in the Digital Judge.</p>
 
-<div class="mt-7">
-    <Link href={login()} class="v2-btn v2-btn-primary">Sign in</Link>
-</div>
+<Form action={store()} resetOnError={["password", "password_confirmation"]} class="a-form">
+    {#snippet children({ errors, processing })}
+        <Field id="name" name="name" label="Name" autocomplete="name" required maxlength={255} error={errors.name} />
+        <Field
+            id="email"
+            name="email"
+            type="email"
+            label="Email"
+            autocomplete="username"
+            required
+            maxlength={255}
+            hint="We'll send a PIN here to check it's yours."
+            error={errors.email}
+        />
+        <Field
+            id="password"
+            name="password"
+            type="password"
+            label="Password"
+            autocomplete="new-password"
+            required
+            minlength={8}
+            hint="At least 8 characters."
+            error={errors.password}
+        />
+        <Field
+            id="password_confirmation"
+            name="password_confirmation"
+            type="password"
+            label="Confirm password"
+            autocomplete="new-password"
+            required
+        />
+
+        <SubmitButton {processing}>Create account</SubmitButton>
+        <LegalNotice />
+    {/snippet}
+</Form>
 
 <p class="a-aside">
-    Officiating? <a href={judge.register().url} class="v2-link">Create an account in the Digital Judge</a>
+    Already have an account? <Link href={login()} class="v2-link">Sign in</Link>
+</p>
+<p class="mt-3 text-sm text-v2-muted">
+    Running a competition? Organisers are added by invite. Email
+    <a href="mailto:{page.props.legal.contactEmail}" class="v2-link-inline">{page.props.legal.contactEmail}</a> to get
+    started.
 </p>

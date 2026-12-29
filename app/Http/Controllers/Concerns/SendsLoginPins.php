@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\DigitalJudge\Auth;
+namespace App\Http\Controllers\Concerns;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 use Spatie\OneTimePasswords\Enums\ConsumeOneTimePasswordResult;
 
 /**
- * Shared by the Digital Judge auth controllers that email officials a PIN.
+ * Shared by the auth controllers that email someone a PIN, in the Digital Judge and on app.
  */
 trait SendsLoginPins
 {
@@ -17,9 +17,9 @@ trait SendsLoginPins
      * login form can't be used to spam inboxes or cycle through fresh PINs.
      * Returns an error message when the limit is hit, null otherwise.
      */
-    private function throttlePinSend(Request $request): ?string
+    private function throttlePinSend(Request $request, string $email): ?string
     {
-        $key = 'judge-pin-send:' . Str::transliterate(Str::lower($request->input('email')) . '|' . $request->ip());
+        $key = 'judge-pin-send:' . Str::transliterate(Str::lower($email) . '|' . $request->ip());
 
         if (RateLimiter::tooManyAttempts($key, 3)) {
             $seconds = RateLimiter::availableIn($key);

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Helpers\RouteHelpers;
+use App\Http\Controllers\Concerns\SendsLoginPins;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class AuthenticatedSessionController extends Controller
 {
+    use SendsLoginPins;
+
     /**
      * The Management app's sign in page (Svelte).
      */
@@ -31,13 +35,22 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
-        // self-registered officials only have access to Digital Judge
-        if ($request->user()->isJudgeOnly()) {
+        /** @var User $user */
+        $user = $request->user();
+
+        // a Basic account has to confirm its email with a PIN before its password works, so nobody can sign
+        // up with someone else's address
+        if ($user->isUnclaimed()) {
             Auth::guard('web')->logout();
 
-            throw ValidationException::withMessages([
-                'auth' => 'This account can only sign in to Digital Judge.',
-            ]);
+            if ($error = $this->throttlePinSend($request, $user->email)) {
+                throw ValidationException::withMessages(['auth' => $error]);
+            }
+
+            $user->sendOneTimePassword();
+            $request->session()->put(ConfirmEmailController::SESSION_KEY, $user->id);
+
+            return redirect()->route('confirm-email');
         }
 
         $request->session()->regenerate();

@@ -12,11 +12,16 @@
     import { guardUnsaved } from "@/manage/unsaved";
     import { account, logout } from "@/routes";
     import manage from "@/routes/manage";
+    import { index as myEntries } from "@/routes/manage/my_entries";
     import { index as adminHome } from "@/routes/manage/admin/competitions";
     import { Link, page, router } from "@inertiajs/svelte";
     import { onMount, type Snippet } from "svelte";
 
     let { children }: { children?: Snippet } = $props();
+
+    // A Basic account can't use Management, so My entries is its home
+    const isBasic = $derived(page.props.manage?.isBasic);
+    const homeUrl = $derived(isBasic ? myEntries().url : manage.home().url);
 
     // Forms with UnsavedChanges in them ask before you leave
     onMount(guardUnsaved);
@@ -37,7 +42,7 @@
 
 <div class="flex min-h-dvh flex-col">
     <header class="v2-header">
-        <Link href={manage.home().url} class="v2-brand">
+        <Link href={homeUrl} class="v2-brand">
             <BrandMark size={32} />
             Scoring.Events
         </Link>
@@ -49,6 +54,7 @@
             {#if page.props.manage?.isAdmin}
                 <Link href={adminHome().url}>Admin</Link>
             {/if}
+            <Link href={myEntries().url}>My entries</Link>
             <Link href={account().url}>Account</Link>
         {/snippet}
         {#snippet signOut()}
@@ -63,7 +69,7 @@
             </div>
             <ThemeToggle />
             <NavDrawer>
-                <Link href={manage.home().url}>Dashboard</Link>
+                {#if !isBasic}<Link href={homeUrl}>Dashboard</Link>{/if}
                 {@render yourLinks()}
                 <hr />
                 {@render explore()}

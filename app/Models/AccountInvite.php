@@ -50,7 +50,7 @@ class AccountInvite extends Model
 
     /**
      * The account to sign in to before accepting, or null when accepting sets up the account: there's none
-     * for this email yet, or only an unclaimed official-only one, which they claim by choosing a password.
+     * for this email yet, or only an unclaimed Basic one, which they claim by choosing a password.
      */
     public function getSignInUser(): ?User
     {

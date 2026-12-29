@@ -31,7 +31,7 @@ class AccountInviteController extends Controller
         $user = $invite->getSignInUser();
 
         if ($user) {
-            // invites sent before official-only accounts were made full when invited
+            // invites sent before Basic accounts were made full when invited
             $user->makeFullAccount();
 
             if (!Auth::check()) {
@@ -54,7 +54,7 @@ class AccountInviteController extends Controller
                 'name' => $invite->getName(),
                 'to' => $invite->to instanceof Organisation ? 'organisation' : 'competition',
             ],
-            // an unclaimed official-only account's name, which the new account form starts with
+            // an unclaimed Basic account's name, which the new account form starts with
             'accountName' => $user ? null : $invite->getUser()?->name,
             // the emailed link's secret, which the new account forms send back
             'token' => $user ? null : $request->query('token'),
@@ -97,7 +97,7 @@ class AccountInviteController extends Controller
 
         $validated = $request->validated();
 
-        // an unclaimed official-only account becomes theirs: the link's secret shows they own the email
+        // an unclaimed Basic account becomes theirs: the link's secret shows they own the email
         $user = $invite->getUser() ?? new User();
         $user->name = $validated['name'];
         $user->email = $invite->email;
@@ -231,7 +231,7 @@ class AccountInviteController extends Controller
     public static function invite(string $email, Model $to, array $details)
     {
 
-        // an official-only account can't sign in to the Management app to accept, so it's made a full one.
+        // a Basic account can't use Management, so it's made a full one.
         // An unclaimed one is left: it has no password to sign in with, so it's claimed from the invite page.
         $user = User::where('email', $email)->first();
         if ($user && !$user->isUnclaimed()) {

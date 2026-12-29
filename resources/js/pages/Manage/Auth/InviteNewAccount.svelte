@@ -1,7 +1,7 @@
 <!--
     An Invite for someone without an account: accepting it creates their account and makes them an
     Organiser of the competition or organisation. Someone who already has one gets InviteExistingAccount,
-    except an unclaimed official-only account (accountName set), which this claims with a password.
+    except an unclaimed Basic account (accountName set), which this claims with a password.
 -->
 <script lang="ts">
     import {
