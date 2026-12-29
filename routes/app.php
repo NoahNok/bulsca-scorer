@@ -27,6 +27,7 @@ use App\Http\Controllers\Manage\SercEventController;
 use App\Http\Controllers\Manage\SpeedEventController;
 use App\Http\Controllers\Manage\ManageController;
 use App\Http\Controllers\Manage\MyEntriesController;
+use App\Http\Controllers\Manage\OnlineEntriesController;
 use App\Http\Controllers\Manage\OrganisationController as ManageOrganisationController;
 use App\Http\Controllers\Manage\OrganisationAccountsController;
 use App\Http\Controllers\Manage\OrganisationCreateController;
@@ -158,6 +159,16 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                     Route::post('/competitors', [CompetitionEntriesController::class, 'storeCompetitor'])->name('competitors.store');
                     Route::post('/competitors/{competitor}', [CompetitionEntriesController::class, 'updateCompetitor'])->name('competitors.update');
                     Route::delete('/competitors/{competitor}', [CompetitionEntriesController::class, 'destroyCompetitor'])->name('competitors.destroy');
+                });
+
+                // ONLINE ENTRIES: reviewing what people have sent through the Entry form
+                Route::get('/online-entries', [OnlineEntriesController::class, 'index'])->name('manage.competitions.online_entries');
+                Route::prefix('/online-entries')->name('manage.competitions.online_entries.')->group(function () {
+                    Route::post('/accept-all', [OnlineEntriesController::class, 'acceptAll'])->name('accept_all');
+                    Route::get('/{entry}', [OnlineEntriesController::class, 'show'])->name('show');
+                    Route::post('/{entry}/accept', [OnlineEntriesController::class, 'accept'])->name('accept');
+                    Route::post('/{entry}/send-back', [OnlineEntriesController::class, 'sendBack'])->name('send_back');
+                    Route::post('/{entry}/decline', [OnlineEntriesController::class, 'decline'])->name('decline');
                 });
 
                 Route::prefix('/leagues')->name('manage.competitions.leagues.')->group(function () {

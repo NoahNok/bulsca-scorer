@@ -55,7 +55,7 @@
                         <Alert tone="danger">{errors.code}</Alert>
                     {/if}
                     <SubmitButton {processing}>Start entry</SubmitButton>
-                    <p class="text-sm text-v2-muted">It saves as you go, so you can finish it later. The Organiser sees it once you send it.</p>
+                    <p class="text-sm text-v2-muted">It saves as you go, so you can finish it later. The Organiser sees it once you send it, with your name and email.</p>
                 {/snippet}
             </Form>
         {/if}

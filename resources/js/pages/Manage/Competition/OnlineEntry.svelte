@@ -1,0 +1,227 @@
+<!--
+    One Online entry for an Organiser to review (manage.competitions.online_entries.show), under Entries &
+    Leagues in CompetitionLayout: what's in it and what changed since it was last accepted, anything only the
+    Organiser can decide, and beside it accepting, sending back or declining it. Each decision names the
+    version on the page, so one sent since is never decided on unseen.
+-->
+<script lang="ts">
+    import { toastError } from "@/lib/toast.svelte";
+    import Alert from "@/manage/components/Alert.svelte";
+    import PageHeading from "@/manage/components/PageHeading.svelte";
+    import SidebarPage from "@/manage/components/SidebarPage.svelte";
+    import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
+    import ReviewItems from "@/manage/entries/ReviewItems.svelte";
+    import type { CompetitionHeader, OnlineEntryStatus, ReviewItem } from "@/manage/types";
+    import { closeOnBackdrop } from "@/manage/ui";
+    import { online_entries } from "@/routes/manage/competitions";
+    import { accept, decline, send_back } from "@/routes/manage/competitions/online_entries";
+    import { router } from "@inertiajs/svelte";
+    import { tick } from "svelte";
+
+    let {
+        competition,
+        entry,
+        items,
+        questions,
+        notices,
+        overLimits,
+        affectsOrders,
+        heatsUrl,
+    }: {
+        competition: CompetitionHeader;
+        entry: {
+            id: string;
+            title: string;
+            status: OnlineEntryStatus;
+            /** The version being looked at */
+            revision: number | null;
+            sent: string | null;
+            note: string | null;
+            needsReview: boolean;
+            inCompetition: boolean;
+            accounts: { id: number; name: string; email: string }[];
+        };
+        items: ReviewItem[];
+        questions: { key: string; text: string; options: { value: string; label: string }[] }[];
+        notices: string[];
+        overLimits: string[];
+        affectsOrders: boolean;
+        heatsUrl: string | null;
+    } = $props();
+
+    let answers = $state<Record<string, string>>({});
+    let errors = $state<Record<string, string>>({});
+    let processing = $state(false);
+
+    const withdrawal = $derived(entry.status === "withdrawn" && entry.needsReview);
+    const change = $derived(entry.status === "sent" && entry.inCompetition);
+
+    let dialog = $state<HTMLDialogElement>()!;
+    let deciding = $state<"send_back" | "decline">("send_back");
+    let note = $state("");
+
+    function open(decision: typeof deciding) {
+        deciding = decision;
+        errors = {};
+        dialog.showModal();
+    }
+
+    function post(url: string, data: Record<string, string | Record<string, string>>) {
+        router.post(
+            url,
+            { ...data, revision: entry.revision, status: entry.status },
+            {
+                preserveScroll: true,
+                preserveState: "errors",
+                onStart: () => (processing = true),
+                onFinish: () => (processing = false),
+                onError: async (found) => {
+                    errors = found;
+                    if (found.revision) {
+                        dialog.close();
+                        answers = {};
+                        toastError("This entry has changed", found.revision);
+                        return;
+                    }
+                    const first = questions.findIndex((question) => found[`answers.${question.key}`]);
+                    if (first === -1) return;
+                    toastError("Not accepted yet", "There's something to decide first.");
+                    await tick();
+                    document.getElementById(`question-${first}`)?.querySelector("input")?.focus();
+                },
+            },
+        );
+    }
+
+    function submitNote(event: SubmitEvent) {
+        event.preventDefault();
+        post((deciding === "send_back" ? send_back : decline)({ comp: competition.id, entry: entry.id }).url, { note });
+    }
+
+    const heading = "mb-3 text-lg font-extrabold uppercase";
+</script>
+
+<svelte:head>
+    <title>{entry.title} - Online entries - {competition.name} - Scoring.Events</title>
+</svelte:head>
+
+<PageHeading back={{ href: online_entries(competition.id).url, label: "Online entries" }} title={entry.title} lead={entry.sent ? `Sent ${entry.sent}` : undefined}>
+    {#snippet badges()}<OnlineEntryBadge status={entry.status} />{/snippet}
+</PageHeading>
+
+<SidebarPage sticky>
+    <div class="flex flex-col gap-3">
+        {#if withdrawal}
+            <Alert tone="warning" title="They've withdrawn">Accept this to take the entry out of the competition.</Alert>
+        {:else if change}
+            <Alert tone="info" title="Changes to an accepted entry">The version you accepted stays in the competition until you accept this one.</Alert>
+        {/if}
+        {#each notices as notice (notice)}<Alert tone="warning">{notice}</Alert>{/each}
+        {#each overLimits as limit (limit)}<Alert tone="warning" title="Over your limit">Accepting this gives you {limit}. You can still accept it.</Alert>{/each}
+        {#if affectsOrders}
+            <Alert tone="info" title="Heats and SERC order">
+                Accepting this won't add anyone to them. {#if heatsUrl}Update them on <a href={heatsUrl} class="v2-link-inline">Heats & Draws</a> after.{/if}
+            </Alert>
+        {/if}
+    </div>
+
+    {#if questions.length > 0}
+        <section class="mt-8 first:mt-0" aria-labelledby="oe-decide">
+            <h3 id="oe-decide" class={heading}>To decide</h3>
+            <div class="flex flex-col gap-4">
+                {#each questions as question, i (question.key)}
+                    {@const error = errors[`answers.${question.key}`]}
+                    <fieldset id="question-{i}" class="rounded-xl border border-v2-border bg-v2-card p-4" aria-describedby={error ? `question-${i}-error` : undefined}>
+                        <legend class="sr-only">{question.text}</legend>
+                        <p class="font-semibold wrap-anywhere" aria-hidden="true">{question.text}</p>
+                        <div class="mt-3 flex flex-col gap-2">
+                            {#each question.options as option (option.value)}
+                                <label class="v2-check items-start">
+                                    <input type="radio" name="question-{i}" value={option.value} bind:group={answers[question.key]} class="mt-[0.2rem] shrink-0" />
+                                    <span class="wrap-anywhere">{option.label}</span>
+                                </label>
+                            {/each}
+                        </div>
+                        {#if error}<p id="question-{i}-error" class="v2-error mt-2">{error}</p>{/if}
+                    </fieldset>
+                {/each}
+            </div>
+        </section>
+    {/if}
+
+    <section class="mt-8 first:mt-0" aria-labelledby="oe-contents">
+        <h3 id="oe-contents" class={heading}>What they sent</h3>
+        <ReviewItems {items} />
+    </section>
+
+    {#snippet sidebar()}
+        <section aria-labelledby="oe-actions">
+            <h3 id="oe-actions" class={heading}>Decide</h3>
+            <div class="flex flex-col gap-2">
+                {#if entry.needsReview}
+                    <button type="button" class="v2-btn v2-btn-primary" disabled={processing} onclick={() => post(accept({ comp: competition.id, entry: entry.id }).url, { answers: $state.snapshot(answers) })}>
+                        {withdrawal ? "Remove from competition" : change ? "Accept changes" : "Accept"}
+                    </button>
+                {/if}
+                {#if ["sent", "accepted", "declined"].includes(entry.status)}
+                    <button type="button" class="v2-btn" disabled={processing} onclick={() => open("send_back")}>Send back…</button>
+                {/if}
+                {#if entry.status === "sent"}
+                    <button type="button" class="v2-btn v2-btn-ghost text-v2-danger-text" disabled={processing} onclick={() => open("decline")}>
+                        {change ? "Decline changes…" : "Decline…"}
+                    </button>
+                {/if}
+                {#if entry.status === "sent_back"}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Waiting for them to change it and send it again.</p>{/if}
+                {#if entry.status === "withdrawn" && !withdrawal}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Withdrawn. There's nothing to do.</p>{/if}
+            </div>
+        </section>
+        {#if entry.note}
+            <section class="mt-8" aria-labelledby="oe-note">
+                <h3 id="oe-note" class={heading}>Your note</h3>
+                <p class="text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line">{entry.note}</p>
+            </section>
+        {/if}
+        <section class="mt-8" aria-labelledby="oe-from">
+            <h3 id="oe-from" class={heading}>Sent by</h3>
+            {#each entry.accounts as account (account.id)}
+                <p class="font-semibold wrap-anywhere">{account.name}</p>
+                <a href="mailto:{account.email}" class="v2-link text-sm wrap-anywhere">{account.email}</a>
+            {/each}
+        </section>
+    {/snippet}
+</SidebarPage>
+
+<dialog bind:this={dialog} class="v2-modal" aria-labelledby="oe-note-title" onclick={closeOnBackdrop}>
+    <h2 id="oe-note-title">{deciding === "send_back" ? "Send back" : change ? "Decline changes" : "Decline"}</h2>
+    <p>
+        {#if deciding === "send_back"}
+            They can change it and send it again, even after entries close.{entry.inCompetition ? " What you accepted stays in the competition." : ""}
+        {:else if change}
+            The version you accepted stays in the competition.
+        {:else}
+            They won't be able to change it or send it again, unless you send it back.
+        {/if}
+    </p>
+    <form onsubmit={submitNote}>
+        <div class="v2-field mt-5">
+            <label for="oe-note-text">{deciding === "send_back" ? "What needs changing?" : "Reason (optional)"}</label>
+            <textarea
+                id="oe-note-text"
+                class={["v2-input h-auto w-full py-2", errors.note && "is-invalid"]}
+                rows="4"
+                maxlength="2000"
+                required={deciding === "send_back"}
+                aria-describedby={errors.note ? "oe-note-error" : "oe-note-hint"}
+                bind:value={note}
+            ></textarea>
+            <span id="oe-note-hint" class="v2-hint">They'll see this on their entry. The email only says there's a decision.</span>
+            {#if errors.note}<span id="oe-note-error" class="v2-error">{errors.note}</span>{/if}
+        </div>
+        <div class="mt-6 flex flex-wrap justify-end gap-2">
+            <button type="button" class="v2-btn" onclick={() => dialog.close()}>Cancel</button>
+            <button type="submit" class={["v2-btn", deciding === "decline" ? "v2-btn-danger" : "v2-btn-primary"]} disabled={processing}>
+                {deciding === "send_back" ? "Send back" : change ? "Decline changes" : "Decline"}
+            </button>
+        </div>
+    </form>
+</dialog>
