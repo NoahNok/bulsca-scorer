@@ -51,7 +51,7 @@ class AdminUsersController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'officialOnly' => $user->isJudgeOnly(),
+                'basic' => $user->isJudgeOnly(),
                 'admin' => (bool) $user->isAdmin(),
                 'competitions' => (int) $user->competitions_count,
                 'officiating' => (int) $user->officiating_count,
@@ -174,7 +174,7 @@ class AdminUsersController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'officialOnly' => $user->isJudgeOnly(),
+                'basic' => $user->isJudgeOnly(),
                 'admin' => (bool) $user->isAdmin(),
                 'joined' => $user->created_at?->toDateString(),
                 'verified' => $user->email_verified_at?->toDateString(),
@@ -196,7 +196,7 @@ class AdminUsersController extends Controller
     }
 
     /**
-     * Turn an official-only account into a full one, so it can sign in to the Management app as well as
+     * Turn a Basic account into a full one, so it can use Management as well as
      * Digital Judge.
      */
     public function makeFullAccount(User $user)

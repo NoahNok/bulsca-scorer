@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Helpers\RouteHelpers;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -10,17 +9,21 @@ use Symfony\Component\HttpFoundation\Response;
 class NotJudgeOnly
 {
     /**
-     * Keep self-registered officials (judge_only) out of the main site by
-     * sending them to Digital Judge instead.
+     * Keep Basic accounts (judge_only) out of Management, sending them to My entries, their home on app.
      *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->isJudgeOnly()) {
-            return redirect()->away(RouteHelpers::externalRoute('judge', 'judge.index'));
+        if (!$request->user()?->isJudgeOnly()) {
+            return $next($request);
         }
 
-        return $next($request);
+        $redirect = redirect()->route('manage.my_entries.index');
+
+        // the home is where signing in leads, so only say why when they asked for something else
+        return $request->routeIs('manage.home')
+            ? $redirect
+            : $redirect->with('alert-error', "Your account can't open Management. Ask an Organiser to invite you.");
     }
 }

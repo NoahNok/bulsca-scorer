@@ -1,5 +1,6 @@
 <!--
-    Sign in to Management (and Admin), on app. Officials judging on the day sign in to the Digital Judge instead.
+    Sign in on app.: Management (and Admin) for a Full account, My entries for a Basic one. Officials judging on the
+    day sign in to the Digital Judge instead.
 -->
 <script lang="ts">
     import { store } from "@/actions/App/Http/Controllers/Auth/AuthenticatedSessionController";
@@ -7,6 +8,7 @@
     import Field from "@/manage/components/Field.svelte";
     import LegalNotice from "@/manage/components/LegalNotice.svelte";
     import SubmitButton from "@/manage/components/SubmitButton.svelte";
+    import { register } from "@/routes";
     import judge from "@/routes/judge";
     import password from "@/routes/password";
     import { Form, Link } from "@inertiajs/svelte";
@@ -17,7 +19,7 @@
 </svelte:head>
 
 <h1 class="a-title">Sign in</h1>
-<p class="a-lead">Run your competitions and organisations.</p>
+<p class="a-lead">Run your competitions, or enter one.</p>
 
 <Form action={store()} resetOnError={["password"]} class="a-form">
     {#snippet children({ errors, processing })}
@@ -59,6 +61,9 @@
 </Form>
 
 <p class="a-aside">
+    New here? <Link href={register()} class="v2-link">Create an account</Link>
+</p>
+<p class="mt-3 text-sm text-v2-muted">
     Judging today? <a href={judge.login().url} class="v2-link"
         >Go to Digital Judge</a
     >

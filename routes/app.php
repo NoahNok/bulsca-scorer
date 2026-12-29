@@ -25,6 +25,7 @@ use App\Http\Controllers\Manage\ResultSheetsController;
 use App\Http\Controllers\Manage\SercEventController;
 use App\Http\Controllers\Manage\SpeedEventController;
 use App\Http\Controllers\Manage\ManageController;
+use App\Http\Controllers\Manage\MyEntriesController;
 use App\Http\Controllers\Manage\OrganisationController as ManageOrganisationController;
 use App\Http\Controllers\Manage\OrganisationAccountsController;
 use App\Http\Controllers\Manage\OrganisationCreateController;
@@ -53,6 +54,19 @@ use Illuminate\Support\Facades\Route;
 
 Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
     require __DIR__ . '/auth.php';
+
+    // Every account, Basic ones included: entering competitions, and their own account
+    Route::middleware('auth')->group(function () {
+        Route::get('/my-entries', [MyEntriesController::class, 'index'])->name('manage.my_entries.index');
+
+        Route::prefix('account')->group(function () {
+            Route::get('', [AccountController::class, 'edit'])->name('account');
+            Route::post('', [AccountController::class, 'update'])->name('account.update');
+            Route::put('password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+            Route::delete('devices/{login}', [AccountController::class, 'signOutDevice'])->whereNumber('login')->name('account.devices.destroy');
+            Route::delete('devices', [AccountController::class, 'signOutOtherDevices'])->name('account.devices.destroy-others');
+        });
+    });
 
     Route::middleware(['auth', 'not.judge-only'])->group(function () {
         // The Management app's home (Svelte). Guests are sent to sign in by the auth middleware
@@ -353,16 +367,6 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
         Route::prefix('accounts')->group(function () {
             Route::get('search/{email}', [AccountController::class, 'search'])->name('accounts.search');
         });
-
-        Route::prefix('account')->group(function () {
-            Route::get('', [AccountController::class, 'edit'])->name('account');
-            Route::post('', [AccountController::class, 'update'])->name('account.update');
-            Route::put('password', [AccountController::class, 'updatePassword'])->name('account.password.update');
-            Route::delete('devices/{login}', [AccountController::class, 'signOutDevice'])->whereNumber('login')->name('account.devices.destroy');
-            Route::delete('devices', [AccountController::class, 'signOutOtherDevices'])->name('account.devices.destroy-others');
-        });
-
-
 
         Route::get('/comp/results/view-schema/{sheet}', [ResultSheetsController::class, 'old'])->name('manage.competitions.results.old.view-schema');
         Route::get('/comp/results/view-schema/{sheet}/print', [ResultsPrintoutController::class, 'old'])->defaults('kind', 'breakdown')->name('manage.competitions.results.old.print-breakdown');

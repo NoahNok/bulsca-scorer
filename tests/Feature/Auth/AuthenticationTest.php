@@ -5,7 +5,9 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\OneTimePasswords\Notifications\OneTimePasswordNotification;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -72,17 +74,26 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_officials_only_accounts_are_pointed_to_the_digital_judge(): void
+    public function test_basic_accounts_can_sign_in(): void
     {
-        $official = User::factory()->create();
-        $official->forceFill(['judge_only' => true])->save();
+        $user = User::factory()->create(['judge_only' => true]);
 
-        $this->post($this->appUrl('/login'), [
-            'email' => $official->email,
-            'password' => 'password',
-        ])->assertSessionHasErrors(['auth' => 'This account can only sign in to Digital Judge.']);
+        $this->post($this->appUrl('/login'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(RouteServiceProvider::HOME);
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_basic_account_confirms_its_email_before_its_password_works(): void
+    {
+        Notification::fake();
+        $user = User::factory()->unverified()->create(['judge_only' => true]);
+
+        $this->post($this->appUrl('/login'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('confirm-email'));
 
         $this->assertGuest();
+        Notification::assertSentTo($user, OneTimePasswordNotification::class);
     }
 
     public function test_repeated_failures_are_throttled(): void
