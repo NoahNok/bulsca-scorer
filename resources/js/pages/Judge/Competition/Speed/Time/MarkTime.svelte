@@ -25,6 +25,7 @@
     import SectionLabel from "@/components/SectionLabel.svelte";
     import { draftKey, Drafts } from "@/lib/drafts.svelte";
     import { heatKey, heatLabel, heatQuery, laneCount } from "@/lib/heats";
+    import { keepScreenAwake } from "@/lib/wakeLock.svelte";
 
     import type { Competition, Heat, SpeedEvent } from "@/types/base";
     import { Link, page, useHttp } from "@inertiajs/svelte";
@@ -50,6 +51,8 @@
     // would undo a restored draft. Each heat is a new visit, so the page remounts with its own times
     // svelte-ignore state_referenced_locally
     let times = $state<Record<number, any>>({ ...existingTimes });
+
+    keepScreenAwake();
 
     const drafts = new Drafts(() => [
         {
