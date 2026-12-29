@@ -76,9 +76,9 @@ _Avoid_: v2, new judge app
 The older Digital Judge that Officials join with only a PIN and a name. It still works, but it gets no new features.
 _Avoid_: v1, classic, old judge app
 
-**Official-only account**:
-An account an Official made in the Digital Judge. It can judge, time and referee, but can't use Management.
-_Avoid_: Judge-only, judge account
+**Basic account**:
+An account made by signing up, or by an Organiser adding an Official. It can enter competitions and use the Digital Judge, but can't use Management.
+_Avoid_: Official-only account (its old name), judge-only, judge account
 
 **Full account**:
 An account that can use Management as well as the Digital Judge.
@@ -117,6 +117,32 @@ _Avoid_: Owned competition, private competition
 **Invite**:
 An email asking someone to become an Organiser of a competition or organisation. Accepting it creates their account if they don't have one.
 _Avoid_: Sign-up, registration
+
+### Online entries
+
+**Entry form**:
+What an Organiser asks for when people enter a competition: who enters, the Questions, prices and dates.
+_Avoid_: Registration form, sign-up
+
+**Online entry**:
+What one account sends in through an Entry form. It isn't part of the competition until an Organiser accepts it.
+_Avoid_: Submission (that's a DQ or penalty), registration, application
+
+**Entrant**:
+The person whose account sends an Online entry. They may not compete themselves.
+_Avoid_: Competitor, contact, user
+
+**Entry code**:
+An optional code of letters and digits an Organiser gives out, e.g. BULSCA123, needed to start an Online entry.
+_Avoid_: PIN (that's for signing in), password
+
+**Question**:
+Something an Organiser adds to an Entry form beyond names, Leagues and seed times, e.g. a shirt size or a food order.
+_Avoid_: Custom field, extra
+
+**Payment**:
+An amount an Organiser records as received for an Online entry. The site doesn't take money.
+_Avoid_: Transaction
 
 ### On the day
 
