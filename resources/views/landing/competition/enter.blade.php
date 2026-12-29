@@ -20,8 +20,15 @@
             @if ($form->status() === 'closed')
                 <p class="v2-empty">Entries closed on {{ $form::inWords($form->closes_at) }}. Contact the Organiser if you still
                     want to enter.</p>
+                <p class="mt-3"><a href="{{ route('manage.my_entries.index') }}" class="v2-link">See your entries</a></p>
             @elseif ($form->status() === 'scheduled')
                 <p class="v2-empty">Entries open on {{ $form::inWords($form->opens_at) }}. Come back to this page then.</p>
+            @endif
+
+            @if ($form->isOpen())
+                <a href="{{ route('manage.my_entries.start', $comp->id) }}" class="v2-btn v2-btn-primary">Enter now</a>
+                <p class="mt-3 text-sm" style="color: var(--v2-muted)">You'll need an account, which takes a minute to make. Already
+                    started? This takes you back to your entry.</p>
             @endif
 
             @if ($form->intro)

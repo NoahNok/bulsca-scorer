@@ -15,7 +15,7 @@
     import EntryFormStatus from "@/manage/entries/EntryFormStatus.svelte";
     import type { CompetitionHeader, EntryFormState } from "@/manage/types";
     import { entries } from "@/routes/manage/competitions";
-    import { Form, router } from "@inertiajs/svelte";
+    import { Form, Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
 
     type Enters = "club" | "team" | "individual";
@@ -26,6 +26,8 @@
         status,
         link,
         newCode,
+        started,
+        previewUrl,
         usesSeeds,
         hasLeagues,
     }: {
@@ -50,6 +52,10 @@
         link: string;
         /** A fresh Entry code, not saved */
         newCode: string;
+        /** People have started entries, so who enters is fixed */
+        started: boolean;
+        /** Null until it's been saved */
+        previewUrl: string | null;
         usesSeeds: boolean;
         hasLeagues: boolean;
     } = $props();
@@ -103,6 +109,9 @@
     lead="Let people enter online. Nothing joins the competition until you accept it."
 >
     {#snippet badges()}<EntryFormStatus {status} />{/snippet}
+    {#snippet actions()}
+        {#if previewUrl}<Link href={previewUrl} class="v2-btn">Preview</Link>{/if}
+    {/snippet}
 </PageHeading>
 
 <SidebarPage sticky>
@@ -122,7 +131,7 @@
                 <div role="radiogroup" aria-labelledby="ef-who">
                     {#each ENTERS as option (option.id)}
                         <label class="v2-check items-start">
-                            <input type="radio" name="enters" value={option.id} bind:group={enters} class="mt-[0.2rem] shrink-0" />
+                            <input type="radio" name="enters" value={option.id} bind:group={enters} class="mt-[0.2rem] shrink-0" disabled={started && option.id !== form.enters} />
                             <span>
                                 <span class="font-semibold">{option.label}</span>
                                 <span class="v2-hint block">{option.hint}</span>
@@ -130,6 +139,7 @@
                         </label>
                     {/each}
                 </div>
+                {#if started}<p class="v2-hint mt-3">People have started entries, so this can't change.</p>{/if}
                 {#if errors.enters}<p class="v2-error mt-2">{errors.enters}</p>{/if}
             </section>
 

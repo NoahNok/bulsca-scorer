@@ -158,6 +158,11 @@ class Competition extends Model implements IInvitable, IJsonable
         return $this->hasOne(EntryForm::class, 'competition');
     }
 
+    public function onlineEntries()
+    {
+        return $this->hasMany(OnlineEntry::class, 'competition');
+    }
+
     public function getLeagues()
     {
         return $this->hasMany(League::class, 'competition', 'id');

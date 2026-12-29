@@ -38,7 +38,7 @@ class SaveEntryFormRequest extends FormRequest
                 'date_format:Y-m-d\TH:i',
                 ...($this->filled('opens_at') ? ['after:opens_at'] : []),
             ],
-            'enters' => ['required', Rule::in(EntryForm::ENTERS)],
+            'enters' => ['required', Rule::in($this->allowedEnters())],
             'ask_competitors' => ['required', 'boolean'],
             'ask_leagues' => ['required', 'boolean'],
             'ask_seeds' => ['sometimes', 'boolean'],
@@ -51,9 +51,18 @@ class SaveEntryFormRequest extends FormRequest
         ];
     }
 
+    /** Entries already started are shaped by who enters, so it's fixed once there are any */
+    private function allowedEnters(): array
+    {
+        $comp = $this->route('comp');
+
+        return $comp->entryForm && $comp->onlineEntries()->exists() ? [$comp->entryForm->enters] : EntryForm::ENTERS;
+    }
+
     public function messages(): array
     {
         return [
+            'enters.in' => "This can't change now people have started entries.",
             'closes_at.required' => 'Choose when entries close.',
             'closes_at.after' => 'Entries have to close after they open.',
             'code.required' => 'Enter a code, or generate one.',
