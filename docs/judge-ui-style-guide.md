@@ -171,6 +171,7 @@ navigable row shows a `ChevronRight` that nudges right on hover.
 | `LegalNotice` | The "By continuing you agree to the Terms of Service and Privacy Policy" line at the bottom of a page that signs someone in or creates their account (`Auth/Login`, `Auth/Register`). It's the only place the judge app links to the policies: there's no footer. The urls come from the shared `legal` prop (Blade pages on the main domain), so use plain `<a>`s, not `<Link>`. |
 | `Spinner` | Loading. Centre it: `<div class="flex justify-center py-6"><Spinner /></div>`. |
 | `Stepper` / `Step` | Multi-step flows. Steps stay locked until previous ones complete; call `setTitle()` with the chosen value and `complete()` from the step's `step_controls`. |
+| `GenericDialog` | Centred modal with a title, body and optional `footer`. Long content scrolls by itself (max 80% of the screen height). Any scrolling area must be inside bits-ui's `Dialog.Content`, never a wrapper around it, or it won't scroll by touch. |
 | `ConfirmDialog` | Any destructive or state-changing action (approve, reject, remove). Or `confirm()` from `lib/confirm` when imperative. |
 
 ### Domain (`components/Judging/<Area>/`)
