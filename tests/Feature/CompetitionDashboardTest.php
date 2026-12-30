@@ -54,7 +54,7 @@ class CompetitionDashboardTest extends TestCase
                 ->where('competition.name', 'Dashboard Champs')
                 ->where('competition.private', false)
                 ->where('competition.tabs', fn ($tabs) => collect($tabs)->pluck('label')->all() === [
-                    'Overview', 'Entries & Leagues', 'Events', 'Heats & Draws', 'Printables', 'Results', 'Officials', 'Settings',
+                    'Overview', 'Entries & Leagues', 'Events', 'Heats & Draws', 'Printables', 'Results', 'Finance', 'Officials', 'Settings',
                 ])
                 ->where('competition.tabs.0.current', true)
                 ->where('competition.tabs.0.svelte', true)
@@ -104,7 +104,7 @@ class CompetitionDashboardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Manage/Competition/Settings')
-                ->where('competition.tabs.7.current', true)
+                ->where('competition.tabs.8.current', true)
                 ->where('settings.name', 'Dashboard Champs')
                 ->where('settings.use_seeds', true)
                 ->has('accounts', 1)

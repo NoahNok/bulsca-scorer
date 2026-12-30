@@ -6,6 +6,7 @@
     import { destroy, removeNames, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
     import { confirm } from "@/lib/confirm";
     import { shortDate } from "@/lib/dates";
+    import { money } from "@/lib/money";
     import { toastError } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
@@ -13,10 +14,11 @@
     import EntryItemList from "@/manage/entries/EntryItemList.svelte";
     import { editable, KIND_LABEL, newItem } from "@/manage/entries/items";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
+    import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
     import PriceLines from "@/manage/entries/PriceLines.svelte";
     import QuestionFields from "@/manage/entries/QuestionFields.svelte";
     import { answerText, hasPrices, priceLines, questionsFor, totalOf } from "@/manage/entries/questions";
-    import type { Answers, EntryFormShape, EntryItem, EntryQuestion, OnlineEntryStatus, PriceLine } from "@/manage/types";
+    import type { Answers, EntryBalance, EntryFormShape, EntryItem, EntryQuestion, OnlineEntryStatus, PriceLine } from "@/manage/types";
     import { entry_form } from "@/routes/manage/competitions";
     import { index } from "@/routes/manage/my_entries";
     import { Link, router, useHttp } from "@inertiajs/svelte";
@@ -29,6 +31,7 @@
         items: saved,
         answers: savedAnswers,
         sent,
+        payment,
         remindersUrl,
         preview,
     }: {
@@ -55,6 +58,8 @@
         answers: Answers;
         /** What was last sent, as it was asked and priced then. Null when nothing has been */
         sent: { questions: EntryQuestion[]; prices: PriceLine[] } | null;
+        /** What they last sent comes to, and what the Organiser has recorded as paid. Null when there's nothing to say */
+        payment: (EntryBalance & { accepted: boolean; payments: { id: number; amount: number; paidOn: string }[] }) | null;
         /** Null in a preview */
         remindersUrl: string | null;
         preview: boolean;
@@ -390,6 +395,30 @@
             {#if entry.canEdit && form.closes && form.status === "open"}
                 <p class="mt-3 text-sm text-v2-muted">You can edit it and send it again until {form.closes} (UK time).</p>
             {/if}
+        </section>
+    {/if}
+
+    {#if payment}
+        <section class="mt-10" aria-labelledby="payment">
+            <div class="mb-2 flex flex-wrap items-center gap-3">
+                <h2 id="payment" class="text-lg font-extrabold uppercase">Payment</h2>
+                <PaymentBadge status={payment.status} />
+            </div>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[0.9375rem] tabular-nums">
+                <dt class="text-v2-muted">What you last sent comes to</dt>
+                <dd class="text-right font-semibold">{money(payment.total)}</dd>
+                {#each payment.payments as made (made.id)}
+                    <dt class="text-v2-muted">Paid {shortDate(made.paidOn)}</dt>
+                    <dd class="text-right font-semibold">{money(made.amount)}</dd>
+                {/each}
+                <dt class="font-extrabold">{payment.balance < 0 ? "Overpaid" : "Left to pay"}</dt>
+                <dd class="text-right font-extrabold">{money(Math.abs(payment.balance))}</dd>
+            </dl>
+            <p class="mt-2 text-sm text-v2-muted">
+                {#if payment.balance > 0 && form.payBy}Pay by {shortDate(form.payBy)}.{/if}
+                {#if payment.balance > 0 && !payment.accepted}Your entry hasn't been accepted yet, and paying doesn't guarantee a place.{/if}
+                {payment.balance < 0 ? "Contact the Organiser about getting it back." : "The Organiser records payments, so a recent one may not show yet."}
+            </p>
         </section>
     {/if}
 

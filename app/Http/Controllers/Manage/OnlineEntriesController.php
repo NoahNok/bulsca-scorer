@@ -9,6 +9,7 @@ use App\Models\Competition;
 use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Services\CompetitionEntries;
+use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryReview;
 use App\Services\OnlineEntries\OrderTotals;
 use App\Support\Csv;
@@ -32,7 +33,7 @@ class OnlineEntriesController extends Controller
 {
     public function index(Competition $comp): Response
     {
-        $entries = $comp->onlineEntries()->where('status', '!=', 'draft')->with('latestRevision', 'acceptedRevision', 'accounts')->get()
+        $entries = $comp->onlineEntries()->where('status', '!=', 'draft')->with('latestRevision', 'acceptedRevision', 'accounts', 'payments')->get()
             ->sortBy(fn (OnlineEntry $entry) => $entry->latestRevision?->created_at)
             ->values();
 
@@ -41,7 +42,10 @@ class OnlineEntriesController extends Controller
         $ready = 0;
         $affectsOrders = false;
 
-        $rows = $entries->map(function (OnlineEntry $entry) use ($comp, &$growth, &$ready, &$affectsOrders) {
+        // only for someone who can open Finance
+        $seesPayments = Gate::allows('access', [$comp, 'finance']);
+
+        $rows = $entries->map(function (OnlineEntry $entry) use ($comp, $seesPayments, &$growth, &$ready, &$affectsOrders) {
             $reasons = [];
 
             if ($entry->status === 'sent' && $entry->needsReview()) {
@@ -67,6 +71,7 @@ class OnlineEntriesController extends Controller
                 'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
                 'reasons' => $reasons,
+                'payment' => $seesPayments ? (new EntryBalance($entry))->status() : null,
                 'url' => route('manage.competitions.online_entries.show', [$comp, $entry]),
             ];
         });
@@ -111,6 +116,8 @@ class OnlineEntriesController extends Controller
             'items' => $review->items(),
             'entryAnswers' => $review->answers(),
             'answersDeleted' => $entry->answers_deleted_at !== null,
+            'payment' => Gate::allows('access', [$comp, 'finance'])
+                ? [...(new EntryBalance($entry))->shape(), 'url' => route('manage.competitions.finance.show', [$comp, $entry])] : null,
             'prices' => $review->prices(),
             'questions' => $needsReview ? $review->questions() : [],
             'notices' => $needsReview ? $review->notices() : [],

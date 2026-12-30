@@ -259,13 +259,13 @@ class EntryRemindersTest extends TestCase
     public function test_emails_dont_say_whats_in_the_entry(): void
     {
         $entry = $this->draft();
-        $draft = (new OnlineEntryReminderMail($entry, $this->entrant))->render();
+        $draft = (new OnlineEntryReminderMail($entry, $this->entrant, ['unsent_week']))->render();
         $this->assertStringContainsString('Entry Champs', $draft);
         $this->assertStringContainsString('Saturday 20 June 2026 at 18:00', $draft);
 
         $this->send($entry);
         $this->sendBack($entry);
-        $sentBack = (new OnlineEntryReminderMail($entry->refresh(), $this->entrant))->render();
+        $sentBack = (new OnlineEntryReminderMail($entry->refresh(), $this->entrant, ['sent_back']))->render();
         $closed = (new EntriesClosedMail($this->comp))->render();
 
         foreach ([$draft, $sentBack, $closed] as $email) {

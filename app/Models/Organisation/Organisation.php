@@ -35,6 +35,7 @@ class Organisation extends Model implements IInvitable
             'speed' => 'Speeds',
             'results' => 'Results',
             'serc_writer' => 'SERC Writer',
+            'finance' => 'Finance',
         ]
     ];
 

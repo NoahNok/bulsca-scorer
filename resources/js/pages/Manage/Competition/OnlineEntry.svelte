@@ -11,13 +11,14 @@
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
+    import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
     import PriceLines from "@/manage/entries/PriceLines.svelte";
     import ReviewItems from "@/manage/entries/ReviewItems.svelte";
-    import type { CompetitionHeader, OnlineEntryStatus, PriceLine, ReviewItem } from "@/manage/types";
+    import type { CompetitionHeader, EntryBalance, OnlineEntryStatus, PriceLine, ReviewItem } from "@/manage/types";
     import { closeOnBackdrop } from "@/manage/ui";
     import { online_entries } from "@/routes/manage/competitions";
     import { accept, decline, send_back } from "@/routes/manage/competitions/online_entries";
-    import { router } from "@inertiajs/svelte";
+    import { Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
 
     let {
@@ -27,6 +28,7 @@
         entryAnswers,
         answersDeleted,
         prices,
+        payment,
         questions,
         notices,
         overLimits,
@@ -54,6 +56,8 @@
         answersDeleted: boolean;
         /** acceptedTotal is null when it's the same, or nothing's been accepted */
         prices: { lines: PriceLine[]; acceptedTotal: number | null };
+        /** Null when they can't open Finance */
+        payment: (EntryBalance & { url: string }) | null;
         questions: { key: string; text: string; options: { value: string; label: string }[] }[];
         notices: string[];
         overLimits: string[];
@@ -216,6 +220,13 @@
                 {/if}
             </div>
         </section>
+        {#if payment && (payment.total > 0 || payment.paid > 0)}
+            <section class="mt-8" aria-labelledby="oe-payment">
+                <h3 id="oe-payment" class={heading}>Payment</h3>
+                <p class="flex flex-wrap items-center gap-2 text-[0.9375rem]"><PaymentBadge status={payment.status} /> {money(payment.paid)} of {money(payment.total)}</p>
+                <Link href={payment.url} class="v2-btn v2-btn-sm mt-3">Payments</Link>
+            </section>
+        {/if}
         {#if entry.note}
             <section class="mt-8" aria-labelledby="oe-note">
                 <h3 id="oe-note" class={heading}>Your note</h3>

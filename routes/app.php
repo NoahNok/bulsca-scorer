@@ -19,6 +19,7 @@ use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
 use App\Http\Controllers\Manage\EntryFormController;
 use App\Http\Controllers\Manage\EntryQuestionsController;
+use App\Http\Controllers\Manage\FinanceController;
 use App\Http\Controllers\Manage\EntryRemindersController;
 use App\Http\Controllers\Manage\HeatsAndDrawsController;
 use App\Http\Controllers\Manage\HeatsController;
@@ -197,6 +198,19 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 });
             });
 
+
+            // FINANCE: what Online entries come to and what's been paid, for someone who may see nothing else
+            Route::prefix('/finance')->middleware('can:access,comp,"finance"')->group(function () {
+                Route::get('', [FinanceController::class, 'index'])->name('manage.competitions.finance');
+                Route::name('manage.competitions.finance.')->group(function () {
+                    Route::get('/payments.csv', [FinanceController::class, 'csv'])->name('csv');
+                    Route::post('/remind', [FinanceController::class, 'remindAll'])->name('remind_all');
+                    Route::get('/{entry}', [FinanceController::class, 'show'])->name('show');
+                    Route::post('/{entry}/payments', [FinanceController::class, 'store'])->name('payments.store');
+                    Route::post('/{entry}/payments/{payment}/reverse', [FinanceController::class, 'reverse'])->whereNumber('payment')->name('payments.reverse');
+                    Route::post('/{entry}/remind', [FinanceController::class, 'remind'])->name('remind');
+                });
+            });
 
             // EVENTS
             Route::prefix('/events')->middleware('can:access,comp,"speed|serc|serc_writer"')->group(function () {

@@ -65,8 +65,10 @@
         <li>for anyone under 18, a parent or guardian has agreed to this.</li>
     </ul>
     <p>Sending an entry doesn't guarantee a place. The organiser decides whether to accept it, and their rules, fees and
-        deadlines are between you and them. We're not a party to that, and we don't take payments. Reminder emails are
-        there to help, but it's up to you to send your entry before entries close.</p>
+        deadlines are between you and them. We're not a party to that, and we don't take payments. What an
+        entry shows as paid is what the organiser has recorded, so ask them if it's wrong, or about a refund. Paying
+        before your entry is accepted doesn't guarantee a place either. Reminder emails are there to help, but it's up to
+        you to send your entry before entries close and to pay on time.</p>
 
     <h3>7. Acceptable use</h3>
     <p>Don't use {{ config('legal.trading_as') }} to break the law, enter false or offensive data, harass anyone, try

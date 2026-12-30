@@ -11,7 +11,8 @@
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import RowTable, { rowLink } from "@/manage/components/RowTable.svelte";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
-    import type { CompetitionHeader, OnlineEntryStatus } from "@/manage/types";
+    import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
+    import type { CompetitionHeader, OnlineEntryStatus, PaymentStatus } from "@/manage/types";
     import { entries as entriesPage } from "@/routes/manage/competitions";
     import { accept_all } from "@/routes/manage/competitions/online_entries";
     import { Link, router } from "@inertiajs/svelte";
@@ -29,6 +30,8 @@
         inCompetition: boolean;
         /** Why Accept all would leave it */
         reasons: string[];
+        /** Null when they can't open Finance */
+        payment: PaymentStatus | null;
         url: string;
     };
 
@@ -134,6 +137,7 @@
                     <span class="flex flex-wrap items-center justify-end gap-2">
                         {#if entry.inCompetition && entry.status === "sent"}<span class="v2-badge is-provisional">Changes</span>{/if}
                         {#if entry.namesRemoved}<span class="v2-badge">Names removed</span>{/if}
+                        {#if entry.payment && entry.payment !== "nothing"}<PaymentBadge status={entry.payment} />{/if}
                         <OnlineEntryBadge status={entry.status} />
                     </span>
                 </td>

@@ -16,18 +16,21 @@ use Throwable;
 
 /**
  * Emails an Entrant the reminders their Online entry is due. Checks again first, so nobody is chased for
- * something they've just sent, and records them before sending, so running twice never sends twice.
+ * something they've just sent or paid, and records them before sending, so running twice never sends twice.
  */
 class SendOnlineEntryReminder implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    // the id, as the entry may be gone by the time this runs
-    public function __construct(private string $entryId) {}
+    /**
+     * @param  string  $entryId  the id, as the entry may be gone by the time this runs
+     * @param  bool  $asked  an Organiser asked for it with Remind about payment, so it isn't one that's planned
+     */
+    public function __construct(private string $entryId, private bool $asked = false) {}
 
     public function handle(EntryReminders $reminders): void
     {
-        // held up past the evening: the command finds it again in the morning
+        // held up past the evening: the command finds it again in the morning, and an Organiser can ask again
         if (!EntryReminders::inSendingHours()) {
             return;
         }
@@ -40,7 +43,13 @@ class SendOnlineEntryReminder implements ShouldQueue
                 return [$entry, $recipients, collect()];
             }
 
-            $recorded = collect($reminders->due($entry))->map(fn ($from, $kind) => $entry->reminders()->create([
+            $due = match (true) {
+                !$this->asked => $reminders->due($entry),
+                $reminders->canAskForPayment($entry) => [EntryReminders::ASKED => now()->startOfSecond()],
+                default => [],
+            };
+
+            $recorded = collect($due)->map(fn ($from, $kind) => $entry->reminders()->create([
                 'kind' => $kind, 'counts_from' => $from, 'sent_at' => now(),
             ])->id);
 
@@ -53,7 +62,7 @@ class SendOnlineEntryReminder implements ShouldQueue
 
         try {
             foreach ($recipients as $user) {
-                Mail::to($user)->send(new OnlineEntryReminderMail($entry, $user));
+                Mail::to($user)->send(new OnlineEntryReminderMail($entry, $user, $recorded->keys()->all()));
             }
         } catch (Throwable $e) {
             // it didn't go, so let the next hour's run try again

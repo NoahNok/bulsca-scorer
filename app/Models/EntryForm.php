@@ -39,6 +39,7 @@ class EntryForm extends Model
         'remind_unsent' => true,
         'remind_sent_back' => true,
         'remind_closed' => true,
+        'remind_payment' => true,
     ];
 
     protected $casts = [
@@ -55,6 +56,8 @@ class EntryForm extends Model
         'remind_unsent' => 'boolean',
         'remind_sent_back' => 'boolean',
         'remind_closed' => 'boolean',
+        'remind_payment' => 'boolean',
+        'pay_by' => 'date',
         'closed_email_for' => 'datetime',
     ];
 
@@ -83,6 +86,12 @@ class EntryForm extends Model
     public function answersDeletedOn(): Carbon
     {
         return $this->getCompetition->when->copy()->startOfDay()->addMonthsNoOverflow($this->keep_months);
+    }
+
+    /** When the day to pay by starts, in the UK. Reminders count from it */
+    public function payByStarts(): ?Carbon
+    {
+        return $this->pay_by ? Carbon::parse($this->pay_by->toDateString(), self::TIMEZONE)->utc() : null;
     }
 
     public function getCompetition()

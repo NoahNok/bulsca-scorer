@@ -390,7 +390,7 @@ class EntryQuestionsTest extends TestCase
         $this->assertStringNotContainsString('Secret', Activity::all()->toJson());
         foreach ([
             new OnlineEntryReceivedMail($entry), new OnlineEntryDecisionMail($entry, 'accepted'),
-            new OnlineEntryReminderMail($entry, $this->entrant), new EntriesClosedMail($this->comp),
+            new OnlineEntryReminderMail($entry, $this->entrant, ['unsent_week']), new EntriesClosedMail($this->comp),
         ] as $mail) {
             $this->assertStringNotContainsString('Secret', $mail->render());
         }

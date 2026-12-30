@@ -61,6 +61,9 @@
                     <p>{!! nl2br(e($form->how_to_pay)) !!}</p>
                 </div>
             @endif
+            @if ($form->pay_by)
+                <p class="mt-3 font-semibold">Pay by {{ $form->pay_by->format('j F Y') }}.</p>
+            @endif
         </section>
 
         <section aria-labelledby="enter-details">

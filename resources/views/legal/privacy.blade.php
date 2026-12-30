@@ -27,10 +27,15 @@
             questions, and what it comes to), each version you send, when you
             sent it, and the organiser's decision and any note to you (contract). Your draft saves as you go. The
             organiser can't see it until you send it, only how many drafts there are.</li>
+        <li><strong>Payments for online entries:</strong> we don't take payments, so we never have your card or bank
+            details. The organiser can record the amount and date of each payment they receive for your entry, with a
+            note, and we keep who recorded or reversed it (contract).</li>
         <li><strong>Emails about your entries:</strong> we email you when an entry is received, accepted, sent back or
             declined (contract). We also remind you if you haven't sent an entry, or haven't changed one that was sent
-            back (legitimate interests). Every reminder has a link to turn them off, and we keep a record of which ones
-            we've sent. These emails never include competitors' names.</li>
+            back, or have something left to pay, and an organiser can ask us to send a payment reminder
+            (legitimate interests). Every reminder has a link to turn them off, and we keep a record of which ones
+            we've sent. They can say what's left to pay, but never include competitors' names or what an entry is
+            for.</li>
         <li><strong>Signing in:</strong> one-time PINs (stored hashed, valid for 2 minutes), sessions, and a record of
             each device you've signed in on (IP address, browser, device type and when it was last used), so you can
             see and sign out your devices and we can keep accounts secure (legitimate interests).</li>
@@ -56,13 +61,16 @@
     <p>Organisers can add their own questions to an entry form, such as food orders, shirt sizes or how many are coming to
         a social. They decide what to ask and are the controller for the answers. Some answers can be sensitive, like a
         dietary need that reveals someone's health or religion, so only the competition's organisers, anyone they've
-        given access to its entries, and the person who sent the entry can see them. They're never published, put in
+        given access to its entries, and the person who sent the entry can see them. Someone given access only to its
+        finances sees what each entry is charged for, which includes answers that have a price. They're never published, put in
         emails or shown in a competition's activity, and we delete them after the competition (see "How long we keep
         it").</p>
 
     <h3>Who sees an online entry</h3>
     <p>Once you send one, the competition's organisers, and anyone they've given access to its entries, can see what's in
-        it, with your name and email address. It isn't public. If they accept it, the clubs, teams and competitors in it
+        it, with your name and email address. Anyone they've given access to its finances can see your name and email
+        address, what your entry is called (its clubs, or its first teams or competitors), what it's charged for and
+        what's been paid. You see your payments, but not the organiser's notes on them. None of it is public. If they accept it, the clubs, teams and competitors in it
         become part of the competition, and are published as described below.</p>
 
     <h3>What's published</h3>
@@ -103,6 +111,7 @@
             haven't sent at any time. If the competition is deleted, its online entries are too.</li>
         <li>Answers to organisers' questions: 6 months after the competition, unless the organiser sets a different period
             of 1 to 24 months. The entry form says the date they're deleted. The total and the names stay.</li>
+        <li>Payments recorded for an online entry: kept with the entry, as a record of what was paid.</li>
         <li>Server logs: 14 days.</li>
         <li>Backups: the last 10 copies of the database, replaced as new ones are made.</li>
         <li>WhatIf competitions: 14 days after you last change them. WhatIf accounts with no competitions left are then

@@ -160,6 +160,12 @@ export type EntryQuestion = {
 /** One thing an Online entry pays for, in pence (App\Services\OnlineEntries\EntryPrices) */
 export type PriceLine = { key: string; kind: "fee" | "extra"; label: string; quantity: number; unit: number; amount: number };
 
+/** Worked out from an Online entry's balance, never stored */
+export type PaymentStatus = "unpaid" | "part_paid" | "paid" | "overpaid" | "nothing";
+
+/** What an Online entry comes to and what's paid, in pence (App\Services\OnlineEntries\EntryBalance). The balance is below 0 when it's overpaid */
+export type EntryBalance = { total: number; paid: number; balance: number; status: PaymentStatus };
+
 /** A club, team or competitor in an Online entry (App\Services\OnlineEntries\EntryContent) */
 export type EntryItem = {
     /** Made in the browser, and never changed */
@@ -201,6 +207,8 @@ export type EntryFormShape = {
     /** For each club, team and competitor, in pence. Null when it's free */
     fees: Record<EntryItem["kind"], number | null>;
     howToPay: string | null;
+    /** Y-m-d */
+    payBy: string | null;
     /** The day, in words */
     answersDeletedOn: string;
     /** In words, in UK time */
