@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
     import { shortDate } from "@/lib/dates";
+    import { money } from "@/lib/money";
     import EmptyState from "@/manage/components/EmptyState.svelte";
     import RowTable, { rowLink } from "@/manage/components/RowTable.svelte";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
@@ -14,7 +15,7 @@
         entries,
         judgeUrl,
     }: {
-        entries: { id: string; competition: string; when: string; status: OnlineEntryStatus; unsentChanges: boolean; url: string }[];
+        entries: { id: string; competition: string; when: string; status: OnlineEntryStatus; unsentChanges: boolean; toPay: number; url: string }[];
         judgeUrl: string;
     } = $props();
 </script>
@@ -33,6 +34,7 @@
             <td>
                 <span class="flex flex-wrap items-center justify-end gap-2">
                     {#if entry.unsentChanges && entry.status !== "withdrawn"}<span class="v2-badge is-provisional">Unsent changes</span>{/if}
+                    {#if entry.toPay > 0}<span class="v2-badge is-provisional">{money(entry.toPay)} to pay</span>{/if}
                     <OnlineEntryBadge status={entry.status} />
                 </span>
             </td>

@@ -52,10 +52,12 @@ class SaveEntryFormRequest extends FormRequest
             'team_price' => $price,
             'competitor_price' => $price,
             'how_to_pay' => ['nullable', 'string', 'max:2000'],
+            'pay_by' => ['nullable', 'date_format:Y-m-d'],
             'keep_months' => ['sometimes', 'integer', 'min:' . EntryForm::KEEP_MONTHS[0], 'max:' . $this->keepAtMost()],
             'remind_unsent' => ['sometimes', 'boolean'],
             'remind_sent_back' => ['sometimes', 'boolean'],
             'remind_closed' => ['sometimes', 'boolean'],
+            'remind_payment' => ['sometimes', 'boolean'],
             'needs_code' => ['required', 'boolean'],
             'code' => ['nullable', Rule::requiredIf($this->boolean('needs_code')), 'regex:' . EntryForm::CODE_FORMAT],
         ];

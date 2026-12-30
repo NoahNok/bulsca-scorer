@@ -42,6 +42,12 @@ class OnlineEntry extends Model
         return $this->hasMany(OnlineEntryRevision::class, 'online_entry');
     }
 
+    /** What's been recorded as paid, reversed ones included */
+    public function payments()
+    {
+        return $this->hasMany(OnlineEntryPayment::class, 'online_entry')->orderBy('paid_on')->orderBy('id');
+    }
+
     /** The reminder emails that have gone out about it */
     public function reminders()
     {

@@ -16,8 +16,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Queues the reminder emails about entering online that are due: to Entrants who haven't sent something, and
- * to Organisers when their Entry form closes. Runs hourly; running it again never sends one twice.
+ * Queues the reminder emails about entering online that are due: to Entrants who haven't sent something or
+ * owe for it, and to Organisers when their Entry form closes. Runs hourly; running it again never sends one twice.
  */
 class SendEntryReminders extends Command
 {
@@ -32,10 +32,14 @@ class SendEntryReminders extends Command
         }
 
         OnlineEntry::whereIn('status', ['draft', 'sent', 'sent_back', 'accepted'])
-            ->whereHas('getCompetition', fn ($query) => $query
-                ->whereDate('when', '>=', now(EntryForm::TIMEZONE)->toDateString())
-                ->whereHas('entryForm', fn ($query) => $query->where('enabled', true)))
-            ->with('getCompetition.entryForm', 'latestRevision', 'acceptedRevision')
+            ->whereHas('getCompetition', fn ($query) => $query->where(fn ($query) => $query
+                ->where(fn ($query) => $query
+                    ->whereDate('when', '>=', now(EntryForm::TIMEZONE)->toDateString())
+                    ->whereHas('entryForm', fn ($query) => $query->where('enabled', true)))
+                // reminders to pay go from a week before the day to a week after, competition over or not
+                ->orWhereHas('entryForm', fn ($query) => $query->where('remind_payment', true)
+                    ->whereBetween('pay_by', [now()->subDays(9)->toDateString(), now()->addDays(9)->toDateString()]))))
+            ->with('getCompetition.entryForm', 'latestRevision', 'acceptedRevision', 'payments')
             ->lazyById()
             ->filter(fn (OnlineEntry $entry) => $reminders->due($entry) !== [])
             ->each(function (OnlineEntry $entry) {

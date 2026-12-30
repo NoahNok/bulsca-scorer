@@ -9,6 +9,7 @@ use App\Models\Competition;
 use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\User;
+use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryContent;
 use App\Services\OnlineEntries\EntryPrices;
 use App\Services\OnlineEntries\EntryReminders;
@@ -30,7 +31,7 @@ class MyEntriesController extends Controller
 {
     public function index(Request $request): Response
     {
-        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision')->get()
+        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision', 'payments')->get()
             ->sortByDesc(fn (OnlineEntry $entry) => $entry->getCompetition->when)
             ->map(fn (OnlineEntry $entry) => [
                 'id' => $entry->id,
@@ -38,6 +39,7 @@ class MyEntriesController extends Controller
                 'when' => $entry->getCompetition->when->toDateString(),
                 'status' => $entry->status,
                 'unsentChanges' => $entry->hasUnsentChanges(),
+                'toPay' => (new EntryBalance($entry))->toPay(),
                 'url' => route('manage.my_entries.show', $entry),
             ])
             ->values();
@@ -118,6 +120,7 @@ class MyEntriesController extends Controller
             'items' => $entry->draft,
             'answers' => $entry->answers ?? [],
             'sent' => $this->standing($entry),
+            'payment' => $this->payment($entry),
             'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
             'preview' => false,
         ]);
@@ -134,6 +137,23 @@ class MyEntriesController extends Controller
         ] : null;
     }
 
+    /** What they've to pay and have paid, once it's been sent and there's anything to say. Not the Organiser's notes */
+    private function payment(OnlineEntry $entry): ?array
+    {
+        $balance = new EntryBalance($entry);
+
+        if ($entry->status === 'draft' || ($balance->total === 0 && $entry->payments->isEmpty())) {
+            return null;
+        }
+
+        return [
+            ...$balance->shape(),
+            'accepted' => $balance->accepted !== null,
+            'payments' => $entry->payments->whereNull('reversed_at')
+                ->map(fn ($payment) => ['id' => $payment->id, 'amount' => $payment->amount, 'paidOn' => $payment->paid_on->toDateString()])->values(),
+        ];
+    }
+
     /** What the page needs to draw a competition's form, for an entry or an Organiser's preview */
     public static function formProps(EntryForm $form, Competition $comp): array
     {
@@ -148,6 +168,7 @@ class MyEntriesController extends Controller
                 'questions' => $content->questions()->map->shape(),
                 'fees' => ['club' => $form->club_price, 'team' => $form->team_price, 'competitor' => $form->competitor_price],
                 'howToPay' => $form->how_to_pay,
+                'payBy' => $form->pay_by?->toDateString(),
                 'answersDeletedOn' => $form->answersDeletedOn()->format('j F Y'),
                 'closes' => $form->closes_at ? EntryForm::inWords($form->closes_at) : null,
                 'status' => $form->status(),

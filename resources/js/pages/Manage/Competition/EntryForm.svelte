@@ -54,10 +54,13 @@
             team_price: string;
             competitor_price: string;
             how_to_pay: string | null;
+            /** Y-m-d, or empty */
+            pay_by: string;
             keep_months: number;
             remind_unsent: boolean;
             remind_sent_back: boolean;
             remind_closed: boolean;
+            remind_payment: boolean;
         };
         status: EntryFormState;
         /** The public page to share */
@@ -218,6 +221,9 @@
                     <span id="ef-how-to-pay-hint" class="v2-hint">Shown to anyone with the link, and on each entry. We don't take payments.</span>
                     {#if errors.how_to_pay}<span class="v2-error">{errors.how_to_pay}</span>{/if}
                 </div>
+                <div class="mt-5 max-w-sm">
+                    <Field id="ef-pay_by" name="pay_by" type="date" label="Pay by" value={form.pay_by} hint="People are reminded around this date. Leave it empty for no automatic payment reminders." error={errors.pay_by} />
+                </div>
             </section>
 
             <section class={section} aria-labelledby="ef-questions">
@@ -276,6 +282,7 @@
                 <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it." />
                 <Switch name="remind_sent_back" label="Entries you sent back" checked={form.remind_sent_back} hint="After 3 days, and 1 day before entries close, if they haven't sent it again." />
                 <Switch name="remind_closed" label="When entries close" checked={form.remind_closed} hint="To everyone who can review entries, with what's waiting." />
+                <Switch name="remind_payment" label="Payment" checked={form.remind_payment} hint="7 days before the day to pay by, on it, and 7 days after, to anyone with something left to pay, whether or not you've accepted their entry." />
             </section>
 
             <UnsavedChanges dirty={isDirty} />

@@ -141,7 +141,7 @@ Something an Organiser adds to an Entry form beyond names, Leagues and seed time
 _Avoid_: Custom field, extra
 
 **Payment**:
-An amount an Organiser records as received for an Online entry. The site doesn't take money.
+An amount an Organiser records as received for an Online entry, accepted or not. The site doesn't take money. It's never edited or deleted, only reversed.
 _Avoid_: Transaction
 
 ### On the day

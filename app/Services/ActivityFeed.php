@@ -59,6 +59,8 @@ class ActivityFeed
         'ONLINE_ENTRY_SENT_BACK' => 'Online entry sent back',
         'ONLINE_ENTRY_DECLINED' => 'Online entry declined',
         'ONLINE_ENTRY_CHANGE_DECLINED' => 'Online entry changes declined',
+        'PAYMENT_RECORDED' => 'Payment recorded',
+        'PAYMENT_REVERSED' => 'Payment reversed',
         'EVENT_CREATED' => 'Event added',
         'EVENT_DELETED' => 'Event deleted',
         'HEATS_GENERATED' => 'Heats generated',

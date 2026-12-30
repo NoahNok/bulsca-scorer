@@ -11,7 +11,8 @@
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import RowTable, { rowLink } from "@/manage/components/RowTable.svelte";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
-    import type { CompetitionHeader, OnlineEntryStatus } from "@/manage/types";
+    import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
+    import type { CompetitionHeader, OnlineEntryStatus, PaymentStatus } from "@/manage/types";
     import { entries as entriesPage } from "@/routes/manage/competitions";
     import { accept_all } from "@/routes/manage/competitions/online_entries";
     import { Link, router } from "@inertiajs/svelte";
@@ -29,6 +30,8 @@
         inCompetition: boolean;
         /** Why Accept all would leave it */
         reasons: string[];
+        /** Null when they can't open Finance */
+        payment: PaymentStatus | null;
         url: string;
     };
 
@@ -45,7 +48,8 @@
         entries: Row[];
         /** Started, but not sent */
         drafts: number;
-        acceptAll: { ready: number; overLimits: string[]; affectsOrders: boolean };
+        /** unpaid: of those ready, how many have something left to pay. 0 when they can't open Finance */
+        acceptAll: { ready: number; unpaid: number; overLimits: string[]; affectsOrders: boolean };
         result: { accepted: string[]; skipped: { title: string; reasons: string[] }[]; affectsOrders: boolean } | null;
         heatsUrl: string | null;
         /** Null when there's no entry form */
@@ -67,6 +71,7 @@
 
     async function acceptEvery() {
         const warnings = [
+            acceptAll.unpaid > 0 ? `${plural(acceptAll.unpaid, "entry hasn't", "entries haven't")} been paid in full.` : "",
             ...acceptAll.overLimits.map((limit) => `You'll have ${limit}.`),
             acceptAll.affectsOrders ? "Your heats and SERC orders won't be updated for them." : "",
         ];
@@ -134,6 +139,7 @@
                     <span class="flex flex-wrap items-center justify-end gap-2">
                         {#if entry.inCompetition && entry.status === "sent"}<span class="v2-badge is-provisional">Changes</span>{/if}
                         {#if entry.namesRemoved}<span class="v2-badge">Names removed</span>{/if}
+                        {#if entry.payment && entry.payment !== "nothing"}<PaymentBadge status={entry.payment} />{/if}
                         <OnlineEntryBadge status={entry.status} />
                     </span>
                 </td>

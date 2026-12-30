@@ -43,6 +43,7 @@ class Competition extends Model implements IInvitable, IJsonable
         'speed' => 'Speeds',
         'results' => 'Results',
         'serc_writer' => 'SERC Writer',
+        'finance' => 'Finance',
     ];
 
     public static $officialRoles = [

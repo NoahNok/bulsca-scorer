@@ -24,6 +24,7 @@ class CompetitionTabs
         ['Heats & Draws', 'manage.competitions.heats_and_draws', 'heats_and_draws', ['manage.competitions.heats_and_draws'], true],
         ['Printables', 'comps.printables', 'printables', ['comps.printables'], true],
         ['Results', 'manage.competitions.results', 'results', ['manage.competitions.results'], true],
+        ['Finance', 'manage.competitions.finance', 'finance', ['manage.competitions.finance'], true],
         ['Officials', 'manage.competitions.officials', 'admin', ['manage.competitions.officials'], true],
         ['Settings', 'manage.competitions.settings', 'admin', ['manage.competitions.settings'], true],
     ];
