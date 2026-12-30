@@ -99,10 +99,12 @@ class OnlineEntry extends Model
         return $form?->isOpen() || ($this->status === 'sent_back' && $form?->status() === 'closed');
     }
 
-    /** Once the competition is over. A draft that was never sent is deleted instead */
+    /** Once the competition is over and its form isn't open, as nothing can be done with it after. A draft that was never sent is deleted instead */
     public function canRemoveNames(): bool
     {
-        return $this->status !== 'draft' && !$this->names_removed_at && $this->getCompetition->isOver();
+        $comp = $this->getCompetition;
+
+        return $this->status !== 'draft' && !$this->names_removed_at && $comp->isOver() && !$comp->entryForm?->isOpen();
     }
 
     /** Takes the competitors' names out of every version of it. The competition's own Entities aren't touched */

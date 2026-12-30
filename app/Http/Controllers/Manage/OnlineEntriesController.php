@@ -60,6 +60,7 @@ class OnlineEntriesController extends Controller
                 'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
                 'status' => $entry->status,
                 'needsReview' => $entry->needsReview(),
+                'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
                 'reasons' => $reasons,
                 'url' => route('manage.competitions.online_entries.show', [$comp, $entry]),

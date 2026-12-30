@@ -408,6 +408,10 @@ class OnlineEntryTest extends TestCase
         $remove()->assertForbidden();
         Carbon::setTestNow('2026-07-02 12:00:00');
         $remove(User::factory()->create())->assertNotFound();
+        // nor while the form's still open, as it could yet be changed or accepted
+        $this->setForm(['closes_at' => '2026-07-10 17:00:00']);
+        $remove()->assertForbidden();
+        $this->setForm(['closes_at' => '2026-06-20 17:00:00']);
         $this->actingAs($this->entrant)->get(route('manage.my_entries.show', $entry))
             ->assertInertia(fn (Assert $page) => $page->where('entry.canRemoveNames', true));
         $remove()->assertSessionHasNoErrors();
@@ -433,7 +437,9 @@ class OnlineEntryTest extends TestCase
         ])->assertSessionHasErrors('revision');
         $this->post(route('manage.competitions.online_entries.accept_all', $this->comp));
         $this->assertSame(0, CompetitionTeam::count());
-        $this->get(route('manage.competitions.online_entries', $this->comp))->assertOk();
+        // still listed for the Organiser
+        $this->get(route('manage.competitions.online_entries', $this->comp))
+            ->assertInertia(fn (Assert $page) => $page->has('entries', 1)->where('entries.0.namesRemoved', true)->where('entries.0.needsReview', false));
         $this->get(route('manage.competitions.online_entries.show', [$this->comp, $entry]))
             ->assertInertia(fn (Assert $page) => $page->where('entry.namesRemoved', true));
     }

@@ -107,6 +107,7 @@ class MyEntriesController extends Controller
                 'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
+                'namesRemoved' => $entry->names_removed_at !== null,
                 'canRemoveNames' => $entry->canRemoveNames(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,

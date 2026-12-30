@@ -24,6 +24,8 @@
         sent: string | null;
         status: OnlineEntryStatus;
         needsReview: boolean;
+        /** By whoever sent it, once the competition was over, so it can't be reviewed any more */
+        namesRemoved: boolean;
         inCompetition: boolean;
         /** Why Accept all would leave it */
         reasons: string[];
@@ -50,6 +52,7 @@
     const sections = $derived(
         [
             { title: "To review", rows: entries.filter((entry) => entry.needsReview) },
+            { title: "Never reviewed", rows: entries.filter((entry) => entry.status === "sent" && !entry.needsReview) },
             { title: "Sent back", rows: entries.filter((entry) => entry.status === "sent_back") },
             { title: "Accepted", rows: entries.filter((entry) => entry.status === "accepted") },
             { title: "Declined", rows: entries.filter((entry) => entry.status === "declined") },
@@ -126,6 +129,7 @@
                 <td>
                     <span class="flex flex-wrap items-center justify-end gap-2">
                         {#if entry.inCompetition && entry.status === "sent"}<span class="v2-badge is-provisional">Changes</span>{/if}
+                        {#if entry.namesRemoved}<span class="v2-badge">Names removed</span>{/if}
                         <OnlineEntryBadge status={entry.status} />
                     </span>
                 </td>

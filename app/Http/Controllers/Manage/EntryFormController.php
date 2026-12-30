@@ -47,7 +47,7 @@ class EntryFormController extends Controller
 
         return Inertia::render('Manage/Entering/Edit', [
             ...MyEntriesController::formProps($form, $comp),
-            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
+            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
             'items' => (new EntryContent($form, $comp))->blank(),
             'remindersUrl' => null,
             'preview' => true,

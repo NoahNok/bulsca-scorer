@@ -38,6 +38,8 @@
             inCompetition: boolean;
             canEdit: boolean;
             canWithdraw: boolean;
+            /** Nothing can be done with it after that */
+            namesRemoved: boolean;
             canRemoveNames: boolean;
             unsentChanges: boolean;
             sentAt: string | null;
@@ -161,7 +163,9 @@
     async function removeAllNames() {
         const ok = await confirm({
             title: "Remove competitors' names?",
-            description: "They're taken out of this entry for you and the Organiser. The competition's results don't change. It can't be undone.",
+            description:
+                (entry.status === "sent" ? "The Organiser hasn't reviewed what you last sent, and won't be able to after this. " : "") +
+                "They're taken out of this entry for you and the Organiser. The competition's results don't change. It can't be undone.",
             confirmLabel: "Remove names",
             confirmVariant: "danger",
         });
@@ -229,7 +233,9 @@
         {#if preview}
             <Alert tone="info" title="Preview">This is what people fill in. Nothing you type here is kept.</Alert>
         {:else}
-            {#if entry.status === "sent_back"}
+            {#if entry.namesRemoved}
+                <Alert tone="info" title="Names removed">You've removed the competitors' names, so this entry can't be changed or reviewed any more.</Alert>
+            {:else if entry.status === "sent_back"}
                 <Alert tone="warning" title="The Organiser asked for changes">{entry.note ?? "Change your entry, then send it again."}</Alert>
             {:else if entry.status === "sent"}
                 <Alert tone="success" title="Sent {entry.sentAt}">
@@ -248,7 +254,7 @@
             {#if hasUnsent && entry.canEdit}
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
             {/if}
-            {#if !entry.canEdit && entry.status !== "declined"}
+            {#if !entry.canEdit && !entry.namesRemoved && entry.status !== "declined"}
                 <Alert tone="info">Entries aren't open, so this can't be changed. Contact the Organiser about changes.</Alert>
             {/if}
         {/if}
