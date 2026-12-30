@@ -11,6 +11,7 @@
 @endsection
 
 @section('comp-content')
+    @php $money = App\Support\Money::format(...); @endphp
     <div class="grid gap-10 md:grid-cols-[2fr_1fr]">
         <section aria-labelledby="enter-title">
             <div class="v2-section-head">
@@ -36,6 +37,30 @@
                     <p>{!! nl2br(e($form->intro)) !!}</p>
                 </div>
             @endif
+
+            @if ($questions->isNotEmpty())
+                <h3 class="mt-10 mb-3 text-lg font-extrabold uppercase">You'll also be asked</h3>
+                <dl class="v2-details">
+                    @foreach ($questions as $question)
+                        <dt>{{ $question->label }}</dt>
+                        <dd>
+                            @if ($question->type === 'choice')
+                                {{ collect($question->choices)->map(fn($choice) => $choice['label'] . ($choice['price'] ? ' (' . $money($choice['price']) . ')' : ''))->join(', ') }}
+                            @else
+                                {{ ['text' => 'In words', 'number' => 'A number', 'tick' => 'Yes or no', 'date' => 'A date', 'quantity' => 'How many'][$question->type] }}{{ $question->unit_price ? ', ' . $money($question->unit_price) . ($question->type === 'quantity' ? ' each' : '') : '' }}
+                            @endif
+                            {{ ['entry' => '', 'team' => 'for each team', 'competitor' => 'for each competitor'][$question->scope] }}{{ $question->required ? '' : ' (optional)' }}
+                        </dd>
+                    @endforeach
+                </dl>
+            @endif
+
+            @if ($form->how_to_pay)
+                <h3 class="mt-10 mb-3 text-lg font-extrabold uppercase">How to pay</h3>
+                <div class="v2-prose">
+                    <p>{!! nl2br(e($form->how_to_pay)) !!}</p>
+                </div>
+            @endif
         </section>
 
         <section aria-labelledby="enter-details">
@@ -47,6 +72,10 @@
                 <dd>{{ $who }}</dd>
                 <dt>Have ready</dt>
                 <dd>{{ $needs }}</dd>
+                @foreach ($fees as $what => $fee)
+                    <dt>{{ $what }}</dt>
+                    <dd>{{ $money($fee) }}</dd>
+                @endforeach
                 @if ($form->needsCode())
                     <dt>Entry code</dt>
                     <dd>You'll need the code from the Organiser.</dd>

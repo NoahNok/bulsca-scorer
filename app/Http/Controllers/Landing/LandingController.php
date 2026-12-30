@@ -7,6 +7,7 @@ use App\Models\Championship;
 use App\Models\Competition;
 use App\Models\Organisation\Organisation;
 use Carbon\Carbon;
+use App\Services\OnlineEntries\EntryContent;
 use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
 
@@ -126,6 +127,8 @@ class LandingController extends Controller
                 default => 'Anyone, for themselves or others',
             },
             'needs' => Arr::join($needs, ', ', ' and '),
+            'fees' => collect($form->levels())->mapWithKeys(fn ($kind) => ["Each $kind" => $form->{"{$kind}_price"}])->filter(),
+            'questions' => (new EntryContent($form, $comp))->questions(),
         ]);
     }
 

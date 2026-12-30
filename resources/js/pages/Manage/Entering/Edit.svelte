@@ -13,7 +13,10 @@
     import EntryItemList from "@/manage/entries/EntryItemList.svelte";
     import { editable, KIND_LABEL, newItem } from "@/manage/entries/items";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
-    import type { EntryFormShape, EntryItem, OnlineEntryStatus } from "@/manage/types";
+    import PriceLines from "@/manage/entries/PriceLines.svelte";
+    import QuestionFields from "@/manage/entries/QuestionFields.svelte";
+    import { answerText, hasPrices, priceLines, questionsFor, totalOf } from "@/manage/entries/questions";
+    import type { Answers, EntryFormShape, EntryItem, EntryQuestion, OnlineEntryStatus, PriceLine } from "@/manage/types";
     import { entry_form } from "@/routes/manage/competitions";
     import { index } from "@/routes/manage/my_entries";
     import { Link, router, useHttp } from "@inertiajs/svelte";
@@ -24,6 +27,8 @@
         form,
         entry,
         items: saved,
+        answers: savedAnswers,
+        sent,
         remindersUrl,
         preview,
     }: {
@@ -40,11 +45,16 @@
             canWithdraw: boolean;
             /** Nothing can be done with it after that */
             namesRemoved: boolean;
+            answersDeleted: boolean;
             canRemoveNames: boolean;
             unsentChanges: boolean;
             sentAt: string | null;
         };
         items: EntryItem[];
+        /** For the whole entry. PHP sends none as [] */
+        answers: Answers;
+        /** What was last sent, as it was asked and priced then. Null when nothing has been */
+        sent: { questions: EntryQuestion[]; prices: PriceLine[] } | null;
         /** Null in a preview */
         remindersUrl: string | null;
         preview: boolean;
@@ -53,6 +63,8 @@
     // The page's own copy: the props that come back from a save shouldn't undo typing since
     // svelte-ignore state_referenced_locally
     let items = $state(editable(saved));
+    // svelte-ignore state_referenced_locally
+    let answers = $state<Answers>({ ...savedAnswers });
     let errors = $state<Record<string, string>>({});
     let confirmed = $state(false);
     let sending = $state(false);
@@ -60,13 +72,13 @@
     // Saving as they go: a second after the last change, one save at a time, and again if more has changed since
 
     // svelte-ignore state_referenced_locally
-    let savedText = $state(JSON.stringify(editable(saved)));
-    const text = $derived(JSON.stringify(items));
+    let savedText = $state(JSON.stringify([editable(saved), { ...savedAnswers }]));
+    const text = $derived(JSON.stringify([items, answers]));
     const dirty = $derived(!preview && entry.canEdit && text !== savedText);
     let changed = $state(false);
     let failed = $state(false);
 
-    const http = useHttp().transform(() => ({ items: $state.snapshot(items) }));
+    const http = useHttp().transform(() => ({ items: $state.snapshot(items), answers: $state.snapshot(answers) }));
     let saving = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -104,6 +116,20 @@
 
     const saveState = $derived(failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
     const hasUnsent = $derived(entry.sentAt !== null && entry.status !== "withdrawn" && (changed || entry.unsentChanges));
+
+    // What it comes to now. The server works it out again, and won't take it if they don't agree
+    const prices = $derived(priceLines(form, items, answers));
+    const total = $derived(totalOf(prices));
+    // A summary of what was sent says what was asked and charged then
+    const asSent = $derived(sent !== null && !hasUnsent && entry.status !== "withdrawn");
+    const summaryForm = $derived(asSent && sent && !entry.answersDeleted ? { ...form, questions: sent.questions } : form);
+    const summaryPrices = $derived(asSent && sent ? sent.prices : prices);
+    const entryQuestions = $derived(questionsFor(form.questions, "entry"));
+    const entryAnswers = $derived(
+        questionsFor(summaryForm.questions, "entry")
+            .map((question) => ({ label: question.label, answer: answerText(question, answers[question.id]) }))
+            .filter(({ answer }) => answer),
+    );
 
     // Once it's sent it's a summary, until they choose to edit it. One with something still to send opens ready to
     const toFinish = () => entry.status === "draft" || entry.status === "sent_back" || hasUnsent;
@@ -143,16 +169,16 @@
         if (preview || sending) return;
 
         clearTimeout(timer);
-        const sent = text;
+        const submitted = text;
         router.post(
             send(entry.id),
-            { items: $state.snapshot(items), confirmed },
+            { items: $state.snapshot(items), answers: $state.snapshot(answers), confirmed, total },
             {
                 onStart: () => (sending = true),
                 onSuccess: () => {
-                    savedText = sent;
+                    savedText = submitted;
                     errors = {};
-                    changed = text !== sent; // typed while it was sending
+                    changed = text !== submitted; // typed while it was sending
                     confirmed = false;
                     stopEditing();
                 },
@@ -208,7 +234,8 @@
             {
                 onSuccess: () => {
                     items = editable(saved);
-                    savedText = JSON.stringify(items);
+                    answers = { ...savedAnswers };
+                    savedText = JSON.stringify([items, answers]);
                     errors = {};
                     changed = false;
                     confirmed = false;
@@ -275,7 +302,7 @@
             {#if hasUnsent && entry.canEdit}
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
             {/if}
-            {#if !entry.canEdit && !entry.namesRemoved && entry.status !== "declined"}
+            {#if !entry.canEdit && !entry.namesRemoved && !entry.answersDeleted && entry.status !== "declined"}
                 <Alert tone="info">Entries aren't open, so this can't be changed. Contact the Organiser about changes.</Alert>
             {/if}
         {/if}
@@ -299,7 +326,30 @@
                 <button type="button" id="items" class="v2-btn mt-4" onclick={addItem}>Add {KIND_LABEL[form.levels[0]].toLowerCase()}</button>
             {/if}
 
+            {#if entryQuestions.length > 0}
+                <section class="mt-10" aria-labelledby="questions">
+                    <h2 id="questions" class="mb-4 text-lg font-extrabold uppercase">Your entry</h2>
+                    <div class="grid gap-4 *:mt-0 sm:grid-cols-2">
+                        <QuestionFields id="entry" questions={entryQuestions} {answers} {errors} />
+                    </div>
+                </section>
+            {/if}
+
+            {#if hasPrices(form) || errors.total}
+                <section class="mt-10" aria-labelledby="price">
+                    <h2 id="price" class="mb-2 text-lg font-extrabold uppercase">What it comes to</h2>
+                    <PriceLines lines={prices} />
+                    {#if form.howToPay}<p class="mt-3 text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line text-v2-muted">{form.howToPay}</p>{/if}
+                    {#if errors.total}<p id="total" tabindex="-1" class="v2-error mt-3 outline-none" role="alert">{errors.total}</p>{/if}
+                </section>
+            {/if}
+
             <div class="mt-10 border-t border-v2-border pt-6">
+                {#if form.questions.length > 0}
+                    <p class="mb-4 text-sm text-v2-muted">
+                        Only you and the competition's Organisers can see your answers. They're deleted on {form.answersDeletedOn}.
+                    </p>
+                {/if}
                 <label class="v2-check items-start">
                     <input id="confirmed" type="checkbox" bind:checked={confirmed} class="mt-[0.2rem] shrink-0" aria-describedby={errors.confirmed ? "confirmed-error" : undefined} />
                     <span>
@@ -323,7 +373,20 @@
                 <h2 id="summary" tabindex="-1" class="text-lg font-extrabold uppercase outline-none">Your entry</h2>
                 {#if entry.canEdit}<button type="button" class="v2-btn v2-btn-sm" onclick={edit}>Edit entry</button>{/if}
             </div>
-            <EntryItemList {items} {form} />
+            <EntryItemList {items} form={summaryForm} />
+            {#if entryAnswers.length > 0}
+                <dl class="mt-4 grid gap-x-4 gap-y-1 text-[0.9375rem] sm:grid-cols-[auto_1fr]">
+                    {#each entryAnswers as { label, answer }, i (i)}
+                        <dt class="wrap-anywhere text-v2-muted">{label}</dt>
+                        <dd class="font-semibold wrap-anywhere max-sm:mb-2">{answer}</dd>
+                    {/each}
+                </dl>
+            {/if}
+            {#if entry.answersDeleted}<p class="mt-3 text-sm text-v2-muted">Answers to the Organiser's questions have been deleted.</p>{/if}
+            {#if summaryPrices.length > 0}
+                <div class="mt-6"><PriceLines lines={summaryPrices} /></div>
+                {#if form.howToPay}<p class="mt-3 text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line text-v2-muted">{form.howToPay}</p>{/if}
+            {/if}
             {#if entry.canEdit && form.closes && form.status === "open"}
                 <p class="mt-3 text-sm text-v2-muted">You can edit it and send it again until {form.closes} (UK time).</p>
             {/if}

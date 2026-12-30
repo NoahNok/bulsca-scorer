@@ -29,7 +29,10 @@
                     {[item.leagues, ...item.seeds.map(({ event, seed }) => `${event} ${seed}`)].filter(Boolean).join(" · ")}
                 </span>
             {/if}
-            {#each item.changes as change (change.label)}
+            {#if item.answers.length > 0}
+                <span class="block text-sm wrap-anywhere text-v2-muted">{item.answers.map(({ label, value }) => `${label}: ${value}`).join(" · ")}</span>
+            {/if}
+            {#each item.changes as change, i (i)}
                 <span class="block text-sm wrap-anywhere">
                     <span class="font-semibold">{change.label}:</span>
                     <span class="sr-only">was</span> <s class="text-v2-muted">{change.from}</s>

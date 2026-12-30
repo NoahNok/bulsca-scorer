@@ -43,7 +43,10 @@
                 href="{{ route('legal.privacy') }}">Privacy Policy</a>;</li>
         <li>for competitors under 18, you have consent from a parent or guardian, including consent to publish their
             name with their results;</li>
-        <li>you only upload, or ask for in an entry form, the data needed to run the competition;</li>
+        <li>you only upload, or ask for in an entry form, the data needed to run the competition, and don't use an entry
+            form to ask for dates of birth, addresses or phone numbers;</li>
+        <li>if you ask about anything sensitive, such as food or medical needs, you have a lawful reason to, and only use
+            the answers for the competition;</li>
         <li>you'll handle requests from competitors about their data, and pass on to us any you can't deal with
             yourself.</li>
     </ul>
@@ -56,7 +59,7 @@
     <p>An organiser can let people enter their competition through {{ config('legal.trading_as') }}. When you send an
         online entry, you agree that:</p>
     <ul>
-        <li>what you've entered is accurate, and you're allowed to enter the clubs, teams and competitors in it;</li>
+        <li>what you've entered is accurate, including answers you give for other people, and you're allowed to enter the clubs, teams and competitors in it;</li>
         <li>everyone named in it knows you're sharing their details with the organiser and us, and that their names,
             clubs and results will be published;</li>
         <li>for anyone under 18, a parent or guardian has agreed to this.</li>

@@ -7,6 +7,7 @@ use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionTeam;
 use App\Models\Competitor;
+use App\Models\EntryFormQuestion;
 use App\Models\DigitalJudge\Violation\ViolationSubmission;
 use App\Models\OnlineEntry;
 use App\Models\OnlineEntryLink;
@@ -60,11 +61,15 @@ class EntryReview
 
     private ?array $removals = null;
 
+    /** @var Collection<int, EntryFormQuestion> as they were asked in what was sent, then in what was accepted */
+    private Collection $asked;
+
     public function __construct(private OnlineEntry $entry, private Competition $comp)
     {
         $this->leagueNames = $comp->getLeagues->pluck('name', 'id');
         $this->eventNames = collect($comp->getSeedableEvents())->pluck('name', 'id');
 
+        $this->asked = collect($entry->latestRevision?->askedQuestions())->union(collect($entry->acceptedRevision?->askedQuestions()));
         $this->base = $this->flatten($entry->acceptedRevision->content ?? []);
         $this->hasMissing = false; // only what's about to be accepted matters
         $this->new = $entry->status === 'withdrawn' ? [] : $this->flatten($entry->latestRevision->content ?? []);
@@ -98,7 +103,7 @@ class EntryReview
 
             $this->hasMissing = $this->hasMissing || count($leagues) < count($chosen);
 
-            $flat[$item['id']] = ['id' => $item['id'], 'kind' => $item['kind'], 'parent' => $parent, 'fields' => $fields];
+            $flat[$item['id']] = ['id' => $item['id'], 'kind' => $item['kind'], 'parent' => $parent, 'fields' => $fields, 'answers' => $item['answers'] ?? []];
             $flat += $this->flatten($item['children'], $item['id'], $chosen);
         }
 
@@ -122,6 +127,7 @@ class EntryReview
                 // a team's competitors follow its leagues, so say it once
                 $followsTeam = $item['kind'] === 'competitor' && $item['parent'] !== null;
                 $changes = collect($this->changes($id))->reject(fn ($_, $field) => $followsTeam && $field === 'leagues');
+                $answers = isset($this->base[$id], $this->new[$id]) ? $this->answerChanges($this->base[$id]['answers'], $this->new[$id]['answers']) : [];
 
                 return [
                     'id' => $id,
@@ -131,7 +137,7 @@ class EntryReview
                         !isset($this->new[$id]) => 'removed',
                         $first => null,
                         !isset($this->base[$id]) => 'added',
-                        $changes->isNotEmpty() => 'changed',
+                        $changes->isNotEmpty(), $answers !== [] => 'changed',
                         default => null,
                     },
                     'leagues' => $followsTeam ? '' : $this->pretty('leagues', $item['fields']['leagues']),
@@ -141,13 +147,59 @@ class EntryReview
                         'label' => $this->label($field),
                         'from' => $this->pretty($field, $change[0]) ?: 'None',
                         'to' => $this->pretty($field, $change[1]) ?: 'None',
-                    ])->values(),
+                    ])->values()->concat($answers),
+                    'answers' => $this->answersInWords($item['answers']),
                     'children' => $tree($id),
                 ];
             })->values()->all();
         };
 
         return $tree(null);
+    }
+
+    /**
+     * Answers for the whole entry, and what's changed in them since it was last accepted.
+     *
+     * @return array{given: array<int, array{label: string, value: string}>, changes: array<int, array{label: string, from: string, to: string}>}
+     */
+    public function answers(): array
+    {
+        $answers = $this->entry->latestRevision->answers ?? [];
+        $accepted = $this->entry->acceptedRevision;
+
+        return [
+            'given' => $this->answersInWords($answers),
+            'changes' => $accepted && $this->entry->status !== 'withdrawn' ? $this->answerChanges($accepted->answers ?? [], $answers) : [],
+        ];
+    }
+
+    /** What it came to when it was sent, and when it was last accepted if that's different */
+    public function prices(): array
+    {
+        $sent = $this->entry->latestRevision;
+        $accepted = $this->entry->acceptedRevision;
+
+        return [
+            'lines' => $sent->prices ?? [],
+            'acceptedTotal' => $accepted && $accepted->total !== $sent->total ? $accepted->total : null,
+        ];
+    }
+
+    private function answersInWords(array $answers): array
+    {
+        return $this->asked->intersectByKeys($answers)
+            ->map(fn (EntryFormQuestion $question, $id) => ['label' => $question->label, 'value' => $question->answerType()->display($question, $answers[$id])])
+            ->values()->all();
+    }
+
+    private function answerChanges(array $from, array $to): array
+    {
+        $display = fn (EntryFormQuestion $question, mixed $answer) => $answer === null ? 'None' : $question->answerType()->display($question, $answer);
+
+        return $this->asked
+            ->filter(fn ($_, $id) => ($from[$id] ?? null) !== ($to[$id] ?? null))
+            ->map(fn (EntryFormQuestion $question, $id) => ['label' => $question->label, 'from' => $display($question, $from[$id] ?? null), 'to' => $display($question, $to[$id] ?? null)])
+            ->values()->all();
     }
 
     /**

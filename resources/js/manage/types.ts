@@ -138,6 +138,28 @@ export type EntryFormState = "off" | "scheduled" | "open" | "closed";
 
 export type OnlineEntryStatus = "draft" | "sent" | "sent_back" | "accepted" | "declined" | "withdrawn";
 
+/** Answers to an Entry form's Questions, by Question id */
+export type Answers = Record<number, string | number | boolean>;
+
+/** Something an Entry form asks beyond names, leagues and seed times. Money is in pence */
+export type EntryQuestion = {
+    id: number;
+    /** Who it's asked about: the whole entry, or each team or competitor */
+    scope: "entry" | "team" | "competitor";
+    type: "text" | "number" | "choice" | "tick" | "date" | "quantity";
+    label: string;
+    help: string | null;
+    required: boolean;
+    choices: { id: string; label: string; price: number | null }[];
+    /** For a tick box, or each one of a quantity */
+    unitPrice: number | null;
+    min: number | null;
+    max: number | null;
+};
+
+/** One thing an Online entry pays for, in pence (App\Services\OnlineEntries\EntryPrices) */
+export type PriceLine = { key: string; kind: "fee" | "extra"; label: string; quantity: number; unit: number; amount: number };
+
 /** A club, team or competitor in an Online entry (App\Services\OnlineEntries\EntryContent) */
 export type EntryItem = {
     /** Made in the browser, and never changed */
@@ -147,6 +169,8 @@ export type EntryItem = {
     leagues: number[];
     /** By speed event id. PHP sends none as [] */
     seeds: Record<number, string>;
+    /** Left out by PHP when there are none */
+    answers?: Answers;
     children: EntryItem[];
 };
 
@@ -159,6 +183,7 @@ export type ReviewItem = {
     state: "added" | "changed" | "removed" | null;
     leagues: string;
     seeds: { event: string; seed: string }[];
+    answers: { label: string; value: string }[];
     changes: { label: string; from: string; to: string }[];
     children: ReviewItem[];
 };
@@ -171,6 +196,13 @@ export type EntryFormShape = {
     leagues: { id: number; name: string }[];
     /** Seed times asked for, and the kind of item each is for */
     events: { id: number; name: string; kind: EntryItem["kind"] }[];
+    /** In the form's order */
+    questions: EntryQuestion[];
+    /** For each club, team and competitor, in pence. Null when it's free */
+    fees: Record<EntryItem["kind"], number | null>;
+    howToPay: string | null;
+    /** The day, in words */
+    answersDeletedOn: string;
     /** In words, in UK time */
     closes: string | null;
     status: EntryFormState;

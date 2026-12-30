@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\OnlineEntries\EntryContent;
+use App\Services\OnlineEntries\EntryPrices;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -19,7 +20,7 @@ class OnlineEntry extends Model
 
     protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at'];
 
-    protected $casts = ['draft' => 'array', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'names_removed_at' => 'datetime'];
+    protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'names_removed_at' => 'datetime'];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -90,7 +91,7 @@ class OnlineEntry extends Model
     /** Until the form closes, or after that if an Organiser sent it back */
     public function canEdit(): bool
     {
-        if ($this->status === 'declined' || $this->names_removed_at) {
+        if ($this->status === 'declined' || $this->names_removed_at || $this->answers_deleted_at) {
             return false;
         }
 
@@ -128,11 +129,33 @@ class OnlineEntry extends Model
         return $this->status === 'accepted' ? $this->acceptedRevision : $this->latestRevision;
     }
 
+    /** Puts what was in a version back in the draft */
+    public function restoreDraft(OnlineEntryRevision $revision): void
+    {
+        $this->draft = $revision->content;
+        $this->answers = $revision->answers;
+    }
+
+    /** Deletes what everyone answered, in every version. Names stay, and so does what it came to */
+    public function deleteAnswers(): void
+    {
+        $this->revisions->each(fn ($revision) => $revision->update([
+            'content' => EntryContent::withoutAnswers($revision->content),
+            'answers' => null,
+            'questions' => null,
+            'prices' => EntryPrices::merged($revision->prices ?? []),
+        ]));
+        $this->draft = EntryContent::withoutAnswers($this->draft);
+        $this->answers = null;
+        $this->answers_deleted_at = now();
+        $this->save();
+    }
+
     /** Sent before, and changed since */
     public function hasUnsentChanges(): bool
     {
         $sent = $this->standingRevision();
 
-        return $sent !== null && json_encode($sent->content) !== json_encode($this->draft);
+        return $sent !== null && json_encode([$sent->content, $sent->answers ?? []]) !== json_encode([$this->draft, $this->answers ?? []]);
     }
 }

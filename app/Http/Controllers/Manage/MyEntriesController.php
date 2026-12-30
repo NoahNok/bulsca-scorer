@@ -10,7 +10,9 @@ use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\User;
 use App\Services\OnlineEntries\EntryContent;
+use App\Services\OnlineEntries\EntryPrices;
 use App\Services\OnlineEntries\EntryReminders;
+use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,15 +109,29 @@ class MyEntriesController extends Controller
                 'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
+                'answersDeleted' => $entry->answers_deleted_at !== null,
                 'namesRemoved' => $entry->names_removed_at !== null,
                 'canRemoveNames' => $entry->canRemoveNames(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
             ],
             'items' => $entry->draft,
+            'answers' => $entry->answers ?? [],
+            'sent' => $this->standing($entry),
             'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
             'preview' => false,
         ]);
+    }
+
+    /** What the Organiser has or accepted, as it was asked and priced then. Null when it's never been sent */
+    private function standing(OnlineEntry $entry): ?array
+    {
+        $revision = $entry->standingRevision();
+
+        return $revision ? [
+            'questions' => $revision->askedQuestions()->map->shape()->values(),
+            'prices' => $revision->prices ?? [],
+        ] : null;
     }
 
     /** What the page needs to draw a competition's form, for an entry or an Organiser's preview */
@@ -129,6 +145,10 @@ class MyEntriesController extends Controller
                 'levels' => $content->levels(),
                 'leagues' => $form->ask_leagues ? $comp->getLeagues()->orderBy('name')->get(['id', 'name']) : [],
                 'events' => $content->events(),
+                'questions' => $content->questions()->map->shape(),
+                'fees' => ['club' => $form->club_price, 'team' => $form->team_price, 'competitor' => $form->competitor_price],
+                'howToPay' => $form->how_to_pay,
+                'answersDeletedOn' => $form->answersDeletedOn()->format('j F Y'),
                 'closes' => $form->closes_at ? EntryForm::inWords($form->closes_at) : null,
                 'status' => $form->status(),
             ],
@@ -142,7 +162,9 @@ class MyEntriesController extends Controller
 
         DB::transaction(function () use ($request, $entry) {
             $entry = $this->lockForEditing($entry);
-            $entry->draft = $this->content($entry)->clean($request->input('items'));
+            $content = $this->content($entry);
+            $entry->draft = $content->clean($request->input('items'));
+            $entry->answers = $content->cleanAnswers($request->input('answers'));
             $entry->unsent_since = $entry->hasUnsentChanges() ? ($entry->unsent_since ?? now()) : null;
             $entry->save();
         });
@@ -163,19 +185,38 @@ class MyEntriesController extends Controller
 
             // the page sends what it shows, so a save still on its way can't be missed
             $items = $content->clean($request->input('items'));
+            $answers = $content->cleanAnswers($request->input('answers'));
 
-            if ($problems = $content->problems($items)) {
+            if ($problems = $content->problems($items, $answers)) {
                 throw ValidationException::withMessages($problems);
             }
 
             $entry->draft = $items;
+            $entry->answers = $answers;
 
             // already sent exactly this, from a double click, or accepted as it is
             if (in_array($entry->status, ['sent', 'accepted']) && !$entry->hasUnsentChanges()) {
                 return false;
             }
 
-            $entry->revisions()->create(['user' => $request->user()->id, 'content' => $items]);
+            $prices = $content->prices($items, $answers);
+            $total = EntryPrices::total($prices);
+
+            // the page's total came from prices that have since changed: show them the new one before they agree to it
+            if ($total !== $request->integer('total')) {
+                throw ValidationException::withMessages([
+                    'total' => 'The prices have changed since you opened this. The total is now ' . Money::format($total) . '. Check it, then send again.',
+                ]);
+            }
+
+            $entry->revisions()->create([
+                'user' => $request->user()->id,
+                'content' => $items,
+                'answers' => $answers,
+                'questions' => $content->questions()->map->snapshot()->all(),
+                'prices' => $prices,
+                'total' => $total,
+            ]);
             $entry->status = 'sent';
             $entry->unsent_since = null;
             $entry->note = null;
@@ -219,7 +260,7 @@ class MyEntriesController extends Controller
             $entry = $this->lockForEditing($entry);
             $standing = $entry->standingRevision() ?? abort(404);
 
-            $entry->draft = $standing->content;
+            $entry->restoreDraft($standing);
             $entry->unsent_since = null;
             $entry->save();
         });
