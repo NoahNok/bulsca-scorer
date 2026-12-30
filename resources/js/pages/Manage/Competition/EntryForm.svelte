@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
     import { update } from "@/actions/App/Http/Controllers/Manage/EntryFormController";
+    import { plural } from "@/lib/plural";
     import { toastError, toastSuccess } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import Field from "@/manage/components/Field.svelte";
@@ -28,6 +29,8 @@
         newCode,
         started,
         previewUrl,
+        keepAtMost,
+        questions,
         usesSeeds,
         hasLeagues,
     }: {
@@ -46,6 +49,12 @@
             team_limit: number | null;
             competitor_limit: number | null;
             code: string | null;
+            /** Prices in pounds, as they're typed */
+            club_price: string;
+            team_price: string;
+            competitor_price: string;
+            how_to_pay: string | null;
+            keep_months: number;
             remind_unsent: boolean;
             remind_sent_back: boolean;
             remind_closed: boolean;
@@ -59,6 +68,10 @@
         started: boolean;
         /** Null until it's been saved */
         previewUrl: string | null;
+        /** Months. Less than 24 once entries have been sent */
+        keepAtMost: number;
+        /** Null until it's been saved */
+        questions: { url: string; count: number } | null;
         usesSeeds: boolean;
         hasLeagues: boolean;
     } = $props();
@@ -68,6 +81,13 @@
         { id: "team", label: "Teams", hint: "One person enters a team, or a few." },
         { id: "individual", label: "Individuals", hint: "People enter themselves, or others, with no team." },
     ];
+
+    // a price that doesn't apply isn't sent, so it's cleared
+    const PRICES = [
+        { name: "club_price", label: "Each club", for: ["club"] },
+        { name: "team_price", label: "Each team", for: ["club", "team"] },
+        { name: "competitor_price", label: "Each competitor", for: ["club", "team", "individual"] },
+    ] as const satisfies { name: string; label: string; for: Enters[] }[];
 
     // svelte-ignore state_referenced_locally
     let enters = $state<Enters>(form.enters);
@@ -181,6 +201,35 @@
                     >
                     <span id="ef-intro-hint" class="v2-hint">Shown to anyone with the link, before they sign in.</span>
                     {#if errors.intro}<span class="v2-error">{errors.intro}</span>{/if}
+                </div>
+            </section>
+
+            <section class={section} aria-labelledby="ef-prices">
+                <h3 id="ef-prices" class={heading}>Prices</h3>
+                <p class={lead}>In pounds. Leave them empty if it's free. Changing one doesn't change what's already been sent.</p>
+                <div class="grid gap-4 *:mt-0 sm:grid-cols-3">
+                    {#each PRICES.filter((price) => (price.for as readonly Enters[]).includes(enters)) as price (price.name)}
+                        <Field id="ef-{price.name}" name={price.name} label={price.label} value={form[price.name]} inputmode="decimal" placeholder="0.00" error={errors[price.name]} />
+                    {/each}
+                </div>
+                <div class="v2-field">
+                    <label for="ef-how-to-pay">How to pay</label>
+                    <textarea id="ef-how-to-pay" name="how_to_pay" class={["v2-input w-full", errors.how_to_pay && "is-invalid"]} rows="3" maxlength="2000" aria-describedby="ef-how-to-pay-hint">{form.how_to_pay ?? ""}</textarea>
+                    <span id="ef-how-to-pay-hint" class="v2-hint">Shown to anyone with the link, and on each entry. We don't take payments.</span>
+                    {#if errors.how_to_pay}<span class="v2-error">{errors.how_to_pay}</span>{/if}
+                </div>
+            </section>
+
+            <section class={section} aria-labelledby="ef-questions">
+                <h3 id="ef-questions" class={heading}>Questions</h3>
+                <p class={lead}>Ask for anything else you need, such as food, social numbers or shirts, with a price if there is one.</p>
+                {#if questions}
+                    <Link href={questions.url} class="v2-btn v2-btn-sm">{questions.count > 0 ? `Edit ${plural(questions.count, "question")}` : "Add questions"}</Link>
+                {:else}
+                    <p class="v2-hint">Save the entry form first.</p>
+                {/if}
+                <div class="mt-5 max-w-sm">
+                    <Field id="ef-keep_months" name="keep_months" type="number" label="Months to keep answers" value={String(form.keep_months)} min={1} max={keepAtMost} inputmode="numeric" hint="After the competition. Then they're deleted, but names and totals stay.{keepAtMost < 24 ? ' Entries have been sent, so this can only be made shorter.' : ''}" error={errors.keep_months} />
                 </div>
             </section>
 

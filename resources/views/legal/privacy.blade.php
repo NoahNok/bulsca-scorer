@@ -23,7 +23,8 @@
         <li><strong>Accounts made for you:</strong> an organiser can create an official's account with just a name and
             email address. We email you when this happens.</li>
         <li><strong>Online entries:</strong> if you enter a competition through its entry form, we hold what you fill in
-            (the names of clubs, teams and competitors, their leagues and seed times), each version you send, when you
+            (the names of clubs, teams and competitors, their leagues and seed times, answers to the organiser's
+            questions, and what it comes to), each version you send, when you
             sent it, and the organiser's decision and any note to you (contract). Your draft saves as you go. The
             organiser can't see it until you send it, only how many drafts there are.</li>
         <li><strong>Emails about your entries:</strong> we email you when an entry is received, accepted, sent back or
@@ -48,8 +49,16 @@
         <li><strong>Server logs:</strong> errors and technical events, which can include IP addresses (legitimate
             interests).</li>
     </ul>
-    <p>We don't collect dates of birth, addresses or phone numbers. If that changes, we'll update this policy before we
-        start.</p>
+    <p>We don't ask for dates of birth, addresses or phone numbers, and we tell organisers not to ask for them in an entry
+        form. If that changes, we'll update this policy before we start.</p>
+
+    <h3>Organisers' questions</h3>
+    <p>Organisers can add their own questions to an entry form, such as food orders, shirt sizes or how many are coming to
+        a social. They decide what to ask and are the controller for the answers. Some answers can be sensitive, like a
+        dietary need that reveals someone's health or religion, so only the competition's organisers, anyone they've
+        given access to its entries, and the person who sent the entry can see them. They're never published, put in
+        emails or shown in a competition's activity, and we delete them after the competition (see "How long we keep
+        it").</p>
 
     <h3>Who sees an online entry</h3>
     <p>Once you send one, the competition's organisers, and anyone they've given access to its entries, can see what's in
@@ -92,6 +101,8 @@
         <li>Online entries: kept with the competition, so you can look back at what you sent. Once the competition is over
             you can remove the competitors' names from yours, for you and the organiser. You can delete a draft you
             haven't sent at any time. If the competition is deleted, its online entries are too.</li>
+        <li>Answers to organisers' questions: 6 months after the competition, unless the organiser sets a different period
+            of 1 to 24 months. The entry form says the date they're deleted. The total and the names stay.</li>
         <li>Server logs: 14 days.</li>
         <li>Backups: the last 10 copies of the database, replaced as new ones are made.</li>
         <li>WhatIf competitions: 14 days after you last change them. WhatIf accounts with no competitions left are then

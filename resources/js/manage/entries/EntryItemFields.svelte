@@ -1,6 +1,6 @@
 <!--
-    One club, team or competitor of an Online entry being filled in, with what's inside it: its name, and its
-    leagues and seed times when the Entry form asks. Clubs and teams are headed blocks, competitors are rows.
+    One club, team or competitor of an Online entry being filled in, with what's inside it: its name, its
+    leagues and seed times when the Entry form asks, and its Questions. Clubs and teams are headed blocks, competitors are rows.
     Edits `item` in place. Each input's id is `<item id>-<field>`, which is how the page finds one to focus.
 -->
 <script lang="ts">
@@ -10,6 +10,8 @@
     import type { EntryFormShape, EntryItem } from "@/manage/types";
     import { tick } from "svelte";
     import Self from "./EntryItemFields.svelte";
+    import QuestionFields from "./QuestionFields.svelte";
+    import { questionsFor } from "./questions";
     import { childKind, eventsFor, KIND_LABEL, newItem, takesLeagues } from "./items";
 
     let {
@@ -83,6 +85,9 @@
                 oninput={(event_) => (item.seeds[event.id] = event_.currentTarget.value)}
             />
         {/each}
+        {#if item.kind !== "club"}
+            <QuestionFields id={item.id} questions={questionsFor(form.questions, item.kind)} answers={item.answers ?? {}} {errors} />
+        {/if}
     </div>
 {/snippet}
 

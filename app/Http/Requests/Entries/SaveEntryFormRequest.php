@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Entries;
 
 use App\Models\EntryForm;
+use App\Support\Money;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,6 +28,7 @@ class SaveEntryFormRequest extends FormRequest
     public function rules(): array
     {
         $limit = ['nullable', 'integer', 'min:1', 'max:100000'];
+        $price = ['nullable', 'regex:' . Money::FORMAT];
 
         return [
             'enabled' => ['required', 'boolean'],
@@ -46,6 +48,11 @@ class SaveEntryFormRequest extends FormRequest
             'club_limit' => $limit,
             'team_limit' => $limit,
             'competitor_limit' => $limit,
+            'club_price' => $price,
+            'team_price' => $price,
+            'competitor_price' => $price,
+            'how_to_pay' => ['nullable', 'string', 'max:2000'],
+            'keep_months' => ['sometimes', 'integer', 'min:' . EntryForm::KEEP_MONTHS[0], 'max:' . $this->keepAtMost()],
             'remind_unsent' => ['sometimes', 'boolean'],
             'remind_sent_back' => ['sometimes', 'boolean'],
             'remind_closed' => ['sometimes', 'boolean'],
@@ -62,6 +69,14 @@ class SaveEntryFormRequest extends FormRequest
         return $comp->entryForm && $comp->onlineEntries()->exists() ? [$comp->entryForm->enters] : EntryForm::ENTERS;
     }
 
+    /** People were told how long when they sent their entries, so it can only get shorter after that */
+    private function keepAtMost(): int
+    {
+        $form = $this->route('comp')->entryForm;
+
+        return $form?->hasBeenSent() ? $form->keep_months : EntryForm::KEEP_MONTHS[1];
+    }
+
     public function messages(): array
     {
         return [
@@ -70,6 +85,9 @@ class SaveEntryFormRequest extends FormRequest
             'closes_at.after' => 'Entries have to close after they open.',
             'code.required' => 'Enter a code, or generate one.',
             'code.regex' => 'Use 4 to 20 letters and digits, with no spaces or symbols.',
+            '*_price.regex' => 'Enter an amount like 10 or 10.50.',
+            'keep_months.max' => 'This can be ' . $this->keepAtMost() . ' at most' . ($this->keepAtMost() < EntryForm::KEEP_MONTHS[1] ? ', as entries have been sent.' : '.'),
+            'keep_months.*' => 'Enter 1 to ' . EntryForm::KEEP_MONTHS[1] . ' months.',
             '*_limit.min' => 'Enter 1 or more, or leave it empty.',
             '*_limit.integer' => 'Enter a whole number, or leave it empty.',
         ];
@@ -84,6 +102,7 @@ class SaveEntryFormRequest extends FormRequest
             ...$values,
             'opens_at' => EntryForm::fromLocalInput($values['opens_at'] ?? null),
             'closes_at' => EntryForm::fromLocalInput($values['closes_at'] ?? null),
+            ...collect(['club_price', 'team_price', 'competitor_price'])->mapWithKeys(fn ($price) => [$price => Money::toPence($values[$price] ?? null)]),
             'code' => $this->boolean('needs_code') ? $values['code'] : null,
         ];
     }

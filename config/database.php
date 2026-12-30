@@ -45,6 +45,8 @@ return [
 
         'mysql' => [
             'driver' => 'mysql',
+            // a failed query's message goes to the logs and Sentry, and its values can be personal data
+            'mask_bindings_in_exception_messages' => true,
             'url' => env('DATABASE_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
@@ -65,6 +67,8 @@ return [
 
         'whatif' => [
             'driver' => 'mysql',
+            // a failed query's message goes to the logs and Sentry, and its values can be personal data
+            'mask_bindings_in_exception_messages' => true,
             'url' => env('DATABASE_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),

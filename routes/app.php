@@ -18,6 +18,7 @@ use App\Http\Controllers\Manage\CompetitionEntriesController;
 use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
 use App\Http\Controllers\Manage\EntryFormController;
+use App\Http\Controllers\Manage\EntryQuestionsController;
 use App\Http\Controllers\Manage\EntryRemindersController;
 use App\Http\Controllers\Manage\HeatsAndDrawsController;
 use App\Http\Controllers\Manage\HeatsController;
@@ -148,6 +149,14 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::get('/entry-form', [EntryFormController::class, 'edit'])->name('manage.competitions.entry_form');
                 Route::get('/entry-form/preview', [EntryFormController::class, 'preview'])->name('manage.competitions.entry_form.preview');
                 Route::post('/entry-form', [EntryFormController::class, 'update'])->name('manage.competitions.entry_form.update');
+
+                Route::prefix('/entry-form/questions')->group(function () {
+                    Route::get('', [EntryQuestionsController::class, 'index'])->name('manage.competitions.entry_questions');
+                    Route::post('', [EntryQuestionsController::class, 'store'])->name('manage.competitions.entry_questions.store');
+                    Route::post('/order', [EntryQuestionsController::class, 'reorder'])->name('manage.competitions.entry_questions.reorder');
+                    Route::post('/{question}', [EntryQuestionsController::class, 'update'])->whereNumber('question')->name('manage.competitions.entry_questions.update');
+                    Route::delete('/{question}', [EntryQuestionsController::class, 'destroy'])->whereNumber('question')->name('manage.competitions.entry_questions.destroy');
+                });
             });
 
             // ENTRIES & LEAGUES: one Svelte page, each entry and league saved on its own from a dialog
@@ -173,6 +182,8 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::get('/online-entries', [OnlineEntriesController::class, 'index'])->name('manage.competitions.online_entries');
                 Route::prefix('/online-entries')->name('manage.competitions.online_entries.')->group(function () {
                     Route::post('/accept-all', [OnlineEntriesController::class, 'acceptAll'])->name('accept_all');
+                    Route::get('/order-totals', [OnlineEntriesController::class, 'orderTotals'])->name('order_totals');
+                    Route::get('/order-totals.csv', [OnlineEntriesController::class, 'orderTotalsCsv'])->name('order_totals.csv');
                     Route::get('/{entry}', [OnlineEntriesController::class, 'show'])->name('show');
                     Route::post('/{entry}/accept', [OnlineEntriesController::class, 'accept'])->name('accept');
                     Route::post('/{entry}/send-back', [OnlineEntriesController::class, 'sendBack'])->name('send_back');

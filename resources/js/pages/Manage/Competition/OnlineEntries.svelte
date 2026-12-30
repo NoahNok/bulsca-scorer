@@ -39,6 +39,7 @@
         acceptAll,
         result,
         heatsUrl,
+        orderTotalsUrl,
     }: {
         competition: CompetitionHeader;
         entries: Row[];
@@ -47,6 +48,8 @@
         acceptAll: { ready: number; overLimits: string[]; affectsOrders: boolean };
         result: { accepted: string[]; skipped: { title: string; reasons: string[] }[]; affectsOrders: boolean } | null;
         heatsUrl: string | null;
+        /** Null when there's no entry form */
+        orderTotalsUrl: string | null;
     } = $props();
 
     const sections = $derived(
@@ -86,6 +89,7 @@
     lead={drafts > 0 ? `${plural(drafts, "more has", "more have")} been started but not sent.` : "What people have sent through your entry form."}
 >
     {#snippet actions()}
+        {#if orderTotalsUrl}<Link href={orderTotalsUrl} class="v2-btn">Order totals</Link>{/if}
         {#if acceptAll.ready > 0}
             <button type="button" class="v2-btn v2-btn-primary" disabled={accepting} onclick={acceptEvery}>Accept all</button>
         {/if}

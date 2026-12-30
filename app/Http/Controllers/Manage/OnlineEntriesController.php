@@ -10,15 +10,19 @@ use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Services\CompetitionEntries;
 use App\Services\OnlineEntries\EntryReview;
+use App\Services\OnlineEntries\OrderTotals;
+use App\Support\Csv;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Reviewing a competition's Online entries (Svelte, in CompetitionLayout), under Entries & Leagues with the
@@ -79,6 +83,7 @@ class OnlineEntriesController extends Controller
             // What the last Accept all did
             'result' => session('acceptedAll'),
             'heatsUrl' => $this->heatsUrl($comp),
+            'orderTotalsUrl' => $comp->entryForm ? route('manage.competitions.online_entries.order_totals', $comp) : null,
         ]);
     }
 
@@ -104,12 +109,39 @@ class OnlineEntriesController extends Controller
                 'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
             ],
             'items' => $review->items(),
+            'entryAnswers' => $review->answers(),
+            'answersDeleted' => $entry->answers_deleted_at !== null,
+            'prices' => $review->prices(),
             'questions' => $needsReview ? $review->questions() : [],
             'notices' => $needsReview ? $review->notices() : [],
             'overLimits' => $needsReview ? EntryReview::overLimits($comp, $review->growth()) : [],
             'affectsOrders' => $needsReview && $review->affectsOrders(),
             'heatsUrl' => $this->heatsUrl($comp),
         ]);
+    }
+
+    /** What everyone has asked for, accepted and pending, to place orders from */
+    public function orderTotals(Competition $comp): Response
+    {
+        return Inertia::render('Manage/Competition/OrderTotals', [
+            'competition' => CompetitionHeader::for($comp),
+            'entered' => OrderTotals::entered($comp),
+            'questions' => OrderTotals::for($comp),
+            'waiting' => $comp->onlineEntries()->needsReview()->count(),
+            'answersDeleted' => $comp->onlineEntries()->whereNotNull('answers_deleted_at')->exists(),
+            'csvUrl' => route('manage.competitions.online_entries.order_totals.csv', $comp),
+        ]);
+    }
+
+    public function orderTotalsCsv(Competition $comp): StreamedResponse
+    {
+        $rows = collect(OrderTotals::for($comp))->flatMap(fn ($question) => array_map(
+            fn ($row) => [$question['label'], $row['answer'], $row['accepted'], $row['pending'], $row['accepted'] + $row['pending'], $row['who']],
+            $question['rows'],
+        ));
+        $entered = array_map(fn ($kind) => ['Entered', $kind['label'], $kind['accepted'], $kind['pending'], $kind['accepted'] + $kind['pending'], null], OrderTotals::entered($comp));
+
+        return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'Accepted', 'Pending', 'Total', 'Who'], [...$entered, ...$rows]);
     }
 
     public function accept(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
@@ -180,7 +212,7 @@ class OnlineEntriesController extends Controller
             if ($accepted = $entry->acceptedRevision) {
                 // unless they've already started on something else
                 if (!$entry->hasUnsentChanges()) {
-                    $entry->draft = $accepted->content;
+                    $entry->restoreDraft($accepted);
                 }
                 $entry->fill(['status' => 'accepted', 'note' => $note])->save();
                 $this->record($entry, 'ONLINE_ENTRY_CHANGE_DECLINED', 'Declined changes to an online entry', 'change_declined');

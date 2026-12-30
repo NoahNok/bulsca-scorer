@@ -4,7 +4,9 @@ namespace App\Services\OnlineEntries;
 
 use App\Models\Competition;
 use App\Models\EntryForm;
+use App\Models\EntryFormQuestion;
 use App\Services\CompetitionEntries;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  *
  *     ['id' => '…', 'kind' => 'team', 'name' => 'A', 'leagues' => [3], 'seeds' => [12 => '01:23.45'], 'children' => […]]
  *
+ * Teams and competitors can also have `answers`, by Question id. Answers for the whole entry are kept beside the
+ * list, not in it.
+ *
  * An item's id never changes, so a later version can be matched up with what was accepted.
  */
 class EntryContent
@@ -27,6 +32,9 @@ class EntryContent
         'team' => ['team', 'competitor'],
         'individual' => ['competitor'],
     ];
+
+    /** How problems and the page's inputs name the entry itself, where an item has its id */
+    public const ENTRY = 'entry';
 
     public const MAX_ITEMS = 500;
 
@@ -42,16 +50,18 @@ class EntryContent
     /** @var array<string, int[]> speed event ids that take seed times, by the kind of entry they score */
     private array $seedEvents;
 
+    /** @var array<string, Collection<int, EntryFormQuestion>> what's asked, by who it's about */
+    private array $questions;
+
     /** @var array<string, true> ids used so far while cleaning */
     private array $seen = [];
 
     public function __construct(private EntryForm $form, private Competition $comp)
     {
-        $this->levels = self::LEVELS[$form->enters];
+        $this->levels = self::levelsFor($form);
 
-        if ($form->enters !== 'individual' && !$form->ask_competitors) {
-            $this->levels = array_values(array_diff($this->levels, ['competitor']));
-        }
+        // by id, so putting them in another order doesn't look like a change to what's been sent
+        $this->questions = $this->questions()->sortBy('id')->groupBy('scope')->all();
 
         $this->leagueIds = $form->ask_leagues ? $comp->getLeagues()->pluck('id')->all() : [];
 
@@ -86,6 +96,58 @@ class EntryContent
     public function levels(): array
     {
         return $this->levels;
+    }
+
+    /** @return string[] */
+    public static function levelsFor(EntryForm $form): array
+    {
+        $levels = self::LEVELS[$form->enters];
+
+        return $form->enters !== 'individual' && !$form->ask_competitors
+            ? array_values(array_diff($levels, ['competitor']))
+            : $levels;
+    }
+
+    /**
+     * What the form asks, in its order. Not Questions about teams or competitors on a form with none.
+     *
+     * @return Collection<int, EntryFormQuestion>
+     */
+    public function questions(): Collection
+    {
+        return $this->form->questions
+            ->whereNull('archived_at')
+            ->filter(fn (EntryFormQuestion $question) => $question->scope === self::ENTRY || in_array($question->scope, $this->levels))
+            ->values();
+    }
+
+    /** What it comes to now. See EntryPrices */
+    public function prices(array $items, array $answers): array
+    {
+        return EntryPrices::lines($this->form, $this->questions(), $items, $answers);
+    }
+
+    /** Every item in one list, each with its `parent`'s id and before what's in it */
+    public static function flatten(array $items, ?string $parent = null): array
+    {
+        $flat = [];
+
+        foreach ($items as $item) {
+            $flat[] = [...$item, 'children' => [], 'parent' => $parent];
+            array_push($flat, ...self::flatten($item['children'] ?? [], $item['id']));
+        }
+
+        return $flat;
+    }
+
+    /** The same items with no answers */
+    public static function withoutAnswers(array $items): array
+    {
+        return array_map(function ($item) {
+            unset($item['answers']);
+
+            return [...$item, 'children' => self::withoutAnswers($item['children'] ?? [])];
+        }, $items);
     }
 
     /** The leagues the form asks for. Competitors in a team are in its leagues, so only the team is asked */
@@ -157,10 +219,40 @@ class EntryContent
                 'leagues' => $this->takesLeagues($level) ? $this->cleanLeagues($item['leagues'] ?? []) : [],
                 'seeds' => $this->cleanSeeds($item['seeds'] ?? [], $kind),
                 'children' => $this->cleanLevel($item['children'] ?? [], $level + 1),
+                ...(($answers = $this->cleanAnswers($item['answers'] ?? [], $kind)) ? ['answers' => $answers] : []),
             ];
         }
 
         return $cleaned;
+    }
+
+    /** @return array<int, mixed> by Question id, with only those that have one */
+    public function cleanAnswers(mixed $answers, string $scope = self::ENTRY): array
+    {
+        $cleaned = [];
+
+        foreach ($this->questions[$scope] ?? [] as $question) {
+            $answer = $question->answerType()->clean($question, is_array($answers) ? $answers[$question->id] ?? null : null);
+
+            if ($answer !== null) {
+                $cleaned[$question->id] = $answer;
+            }
+        }
+
+        return $cleaned;
+    }
+
+    private function answerProblems(array $answers, string $scope, string $id): array
+    {
+        $problems = [];
+
+        foreach ($this->questions[$scope] ?? [] as $question) {
+            if ($problem = $question->answerType()->problem($question, $answers[$question->id] ?? null)) {
+                $problems["$id.answers.{$question->id}"] = $problem;
+            }
+        }
+
+        return $problems;
     }
 
     private function cleanLeagues(mixed $leagues): array
@@ -194,15 +286,19 @@ class EntryContent
      * What has to be put right before it can be sent, by "id.field" (or "items" for the whole entry).
      *
      * @param  array  $items  from clean()
+     * @param  array  $answers  for the whole entry, from cleanAnswers()
      * @return array<string, string>
      */
-    public function problems(array $items): array
+    public function problems(array $items, array $answers = []): array
     {
+        $entryProblems = $this->answerProblems($answers, self::ENTRY, self::ENTRY);
+
         if ($items === []) {
-            return ['items' => $this->levels[0] === 'team' ? 'Add a team.' : 'Add a competitor.'];
+            return ['items' => $this->levels[0] === 'team' ? 'Add a team.' : 'Add a competitor.', ...$entryProblems];
         }
 
-        return $this->problemsAt($items, 0);
+        // in the page's order, as the first is where it goes to
+        return $this->problemsAt($items, 0) + $entryProblems;
     }
 
     private function problemsAt(array $items, int $level): array
@@ -231,6 +327,8 @@ class EntryContent
                     $problems["$id.seeds.$event"] = 'Enter a time like 01:23.45, or leave it empty.';
                 }
             }
+
+            $problems += $this->answerProblems($item['answers'] ?? [], $item['kind'], $id);
 
             if ($item['kind'] === 'club' && $item['children'] === []) {
                 $problems["$id.children"] = 'Add a team.';

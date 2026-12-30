@@ -5,13 +5,15 @@
     version on the page, so one sent since is never decided on unseen.
 -->
 <script lang="ts">
+    import { money } from "@/lib/money";
     import { toastError } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
+    import PriceLines from "@/manage/entries/PriceLines.svelte";
     import ReviewItems from "@/manage/entries/ReviewItems.svelte";
-    import type { CompetitionHeader, OnlineEntryStatus, ReviewItem } from "@/manage/types";
+    import type { CompetitionHeader, OnlineEntryStatus, PriceLine, ReviewItem } from "@/manage/types";
     import { closeOnBackdrop } from "@/manage/ui";
     import { online_entries } from "@/routes/manage/competitions";
     import { accept, decline, send_back } from "@/routes/manage/competitions/online_entries";
@@ -22,6 +24,9 @@
         competition,
         entry,
         items,
+        entryAnswers,
+        answersDeleted,
+        prices,
         questions,
         notices,
         overLimits,
@@ -44,6 +49,11 @@
             accounts: { id: number; name: string; email: string }[];
         };
         items: ReviewItem[];
+        /** For the whole entry, with what's changed since it was last accepted */
+        entryAnswers: { given: { label: string; value: string }[]; changes: ReviewItem["changes"] };
+        answersDeleted: boolean;
+        /** acceptedTotal is null when it's the same, or nothing's been accepted */
+        prices: { lines: PriceLine[]; acceptedTotal: number | null };
         questions: { key: string; text: string; options: { value: string; label: string }[] }[];
         notices: string[];
         overLimits: string[];
@@ -154,7 +164,32 @@
     <section class="mt-8 first:mt-0" aria-labelledby="oe-contents">
         <h3 id="oe-contents" class={heading}>What they sent</h3>
         <ReviewItems {items} />
+        {#if entryAnswers.given.length > 0}
+            <dl class="mt-4 grid gap-x-4 gap-y-1 text-[0.9375rem] sm:grid-cols-[auto_1fr]">
+                {#each entryAnswers.given as { label, value }, i (i)}
+                    <dt class="wrap-anywhere text-v2-muted">{label}</dt>
+                    <dd class="font-semibold wrap-anywhere max-sm:mb-2">{value}</dd>
+                {/each}
+            </dl>
+        {/if}
+        {#each entryAnswers.changes as change, i (i)}
+            <p class="mt-1 text-sm wrap-anywhere">
+                <span class="font-semibold">{change.label}:</span>
+                <span class="sr-only">was</span> <s class="text-v2-muted">{change.from}</s>
+                <span aria-hidden="true">→</span><span class="sr-only">, now</span>
+                {change.to}
+            </p>
+        {/each}
+        {#if answersDeleted}<p class="mt-3 text-sm text-v2-muted">Answers to your questions have been deleted.</p>{/if}
     </section>
+
+    {#if prices.lines.length > 0 || prices.acceptedTotal !== null}
+        <section class="mt-8" aria-labelledby="oe-prices">
+            <h3 id="oe-prices" class={heading}>What it comes to</h3>
+            <PriceLines lines={prices.lines} />
+            {#if prices.acceptedTotal !== null}<p class="mt-2 text-sm text-v2-muted">It was {money(prices.acceptedTotal)} when you last accepted it.</p>{/if}
+        </section>
+    {/if}
 
     {#snippet sidebar()}
         <section aria-labelledby="oe-actions">

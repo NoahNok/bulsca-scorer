@@ -8,12 +8,12 @@ function newId(): string {
 }
 
 export function newItem(kind: EntryItem["kind"]): EntryItem {
-    return { id: newId(), kind, name: "", leagues: [], seeds: {}, children: [] };
+    return { id: newId(), kind, name: "", leagues: [], seeds: {}, answers: {}, children: [] };
 }
 
-/** The server's items as the page edits them: its own copy, with no seeds as {} rather than PHP's [] */
+/** The server's items as the page edits them: its own copy, with no seeds or answers as {} rather than PHP's [] */
 export function editable(items: EntryItem[]): EntryItem[] {
-    return items.map((item) => ({ ...item, leagues: [...item.leagues], seeds: { ...item.seeds }, children: editable(item.children) }));
+    return items.map((item) => ({ ...item, leagues: [...item.leagues], seeds: { ...item.seeds }, answers: { ...item.answers }, children: editable(item.children) }));
 }
 
 /** Competitors in a team are in its leagues, so only a team, or someone entering alone, is asked */

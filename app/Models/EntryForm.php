@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\OnlineEntries\EntryContent;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -23,6 +24,9 @@ class EntryForm extends Model
     /** Generated codes leave out characters that look alike: 0/O and 1/I/L */
     private const CODE_CHARACTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
+    /** How long answers are kept after the competition, in months */
+    public const KEEP_MONTHS = [1, 24];
+
     protected $guarded = ['id', 'competition'];
 
     protected $attributes = [
@@ -31,6 +35,7 @@ class EntryForm extends Model
         'ask_competitors' => true,
         'ask_leagues' => true,
         'ask_seeds' => true,
+        'keep_months' => 6,
         'remind_unsent' => true,
         'remind_sent_back' => true,
         'remind_closed' => true,
@@ -40,6 +45,10 @@ class EntryForm extends Model
         'enabled' => 'boolean',
         'opens_at' => 'datetime',
         'closes_at' => 'datetime',
+        'club_price' => 'integer',
+        'team_price' => 'integer',
+        'competitor_price' => 'integer',
+        'keep_months' => 'integer',
         'ask_competitors' => 'boolean',
         'ask_leagues' => 'boolean',
         'ask_seeds' => 'boolean',
@@ -51,6 +60,30 @@ class EntryForm extends Model
 
     // only given to Organisers, on purpose
     protected $hidden = ['code'];
+
+    /** Every Question, removed ones included, in order */
+    public function questions()
+    {
+        return $this->hasMany(EntryFormQuestion::class, 'entry_form')->orderBy('position')->orderBy('id');
+    }
+
+    /** The kinds of item its entries have, from the top down */
+    public function levels(): array
+    {
+        return EntryContent::levelsFor($this);
+    }
+
+    /** Anyone has sent anything through it, so what was asked has to go on making sense */
+    public function hasBeenSent(): bool
+    {
+        return OnlineEntryRevision::whereIn('online_entry', OnlineEntry::where('competition', $this->competition)->select('id'))->exists();
+    }
+
+    /** The day answers are deleted, by retention:prune */
+    public function answersDeletedOn(): Carbon
+    {
+        return $this->getCompetition->when->copy()->startOfDay()->addMonthsNoOverflow($this->keep_months);
+    }
 
     public function getCompetition()
     {

@@ -9,6 +9,7 @@ use App\Http\Requests\Entries\SaveEntryFormRequest;
 use App\Models\Competition;
 use App\Models\EntryForm;
 use App\Services\OnlineEntries\EntryContent;
+use App\Support\Money;
 use Inertia\Inertia;
 
 /**
@@ -24,7 +25,10 @@ class EntryFormController extends Controller
         return Inertia::render('Manage/Competition/EntryForm', [
             'competition' => CompetitionHeader::for($comp),
             'form' => [
-                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_closed']),
+                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_closed', 'how_to_pay', 'keep_months']),
+                'club_price' => Money::toInput($form->club_price),
+                'team_price' => Money::toInput($form->team_price),
+                'competitor_price' => Money::toInput($form->competitor_price),
                 'opens_at' => EntryForm::toLocalInput($form->opens_at),
                 'closes_at' => EntryForm::toLocalInput($form->closes_at),
             ],
@@ -35,6 +39,12 @@ class EntryFormController extends Controller
             'usesSeeds' => (bool) $comp->use_seeds,
             // who enters can't change under entries already being filled in
             'started' => $comp->onlineEntries()->exists(),
+            // answers can't be kept for longer than people were told when they sent them
+            'keepAtMost' => $form->exists && $form->hasBeenSent() ? $form->keep_months : EntryForm::KEEP_MONTHS[1],
+            'questions' => $form->exists ? [
+                'url' => route('manage.competitions.entry_questions', $comp),
+                'count' => $form->questions()->whereNull('archived_at')->count(),
+            ] : null,
             'previewUrl' => $form->exists ? route('manage.competitions.entry_form.preview', $comp) : null,
             'hasLeagues' => $comp->getLeagues()->exists(),
         ]);
@@ -47,8 +57,10 @@ class EntryFormController extends Controller
 
         return Inertia::render('Manage/Entering/Edit', [
             ...MyEntriesController::formProps($form, $comp),
-            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
+            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'answersDeleted' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
             'items' => (new EntryContent($form, $comp))->blank(),
+            'answers' => [],
+            'sent' => null,
             'remindersUrl' => null,
             'preview' => true,
         ]);
