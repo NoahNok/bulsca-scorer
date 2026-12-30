@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryContent;
 use App\Services\OnlineEntries\EntryCopy;
+use App\Services\OnlineEntries\EntryList;
 use App\Services\OnlineEntries\EntryPrices;
 use App\Services\OnlineEntries\EntryReminders;
 use App\Support\Money;
@@ -228,6 +229,39 @@ class MyEntriesController extends Controller
         });
 
         return response()->json(['saved' => true]);
+    }
+
+    /**
+     * What a pasted list or CSV would make of the entry, to check before it's used. Saves nothing: the page puts
+     * it in the draft, which then saves like anything typed. Answers with JSON.
+     */
+    public function readList(Request $request, OnlineEntry $entry)
+    {
+        $this->authorizeEntry($request, $entry);
+        abort_unless($entry->canEdit(), 403);
+
+        // from the body as it was sent: input() has been trimmed, which loses an empty first cell
+        $text = json_decode($request->getContent(), true)['text'] ?? null;
+
+        if (!is_string($text) || trim($text) === '') {
+            throw ValidationException::withMessages(['text' => 'Paste a list, or choose a file.']);
+        }
+
+        if (mb_strlen($text) > EntryList::LONGEST) {
+            throw ValidationException::withMessages(['text' => 'That\'s too long. One entry can have ' . EntryContent::MAX_ITEMS . ' teams and competitors.']);
+        }
+
+        $header = $request->input('header');
+        $columns = $request->input('columns');
+        $current = $request->input('items');
+
+        return response()->json((new EntryList($this->content($entry), $entry->getCompetition))->read(
+            $text,
+            is_bool($header) ? $header : null,
+            is_array($columns) ? $columns : null,
+            is_array($current) ? $current : [],
+            $request->boolean('replace'),
+        ));
     }
 
     public function send(Request $request, OnlineEntry $entry): RedirectResponse

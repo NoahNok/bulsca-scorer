@@ -12,6 +12,11 @@ class ChoiceQuestion extends QuestionType
         return is_string($answer) && $this->choice($question, $answer) ? $answer : null;
     }
 
+    public function fromText(EntryFormQuestion $question, string $text): mixed
+    {
+        return collect($question->choices)->first(fn ($choice) => mb_strtolower(trim($choice['label'])) === mb_strtolower($text))['id'] ?? null;
+    }
+
     public function problem(EntryFormQuestion $question, mixed $answer): ?string
     {
         return $answer === null && $question->required ? 'Choose one.' : null;

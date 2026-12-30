@@ -37,6 +37,15 @@ abstract class QuestionType
      */
     abstract public function clean(EntryFormQuestion $question, mixed $answer): mixed;
 
+    /**
+     * What this type's own input would send for an answer in a pasted list, which is never empty. Null when it
+     * can't be one, or as it is when problem() can say what's wrong.
+     */
+    public function fromText(EntryFormQuestion $question, string $text): mixed
+    {
+        return $text;
+    }
+
     /** What's wrong with an answer from clean(), if anything is */
     public function problem(EntryFormQuestion $question, mixed $answer): ?string
     {
