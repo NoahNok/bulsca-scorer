@@ -11,10 +11,15 @@ use App\Models\CompetitionTeam;
 use App\Models\Competitor;
 use App\Models\EntryForm;
 use App\Models\Event\Disqualification;
+use App\Models\EventOOF;
 use App\Models\League;
 use App\Models\OnlineEntry;
 use App\Models\OnlineEntryLink;
 use App\Models\Orders\Heat;
+use App\Models\SERC;
+use App\Models\SERCJudge;
+use App\Models\SERCMarkingPoint;
+use App\Models\SERCResult;
 use App\Models\SpeedEvent;
 use App\Models\SpeedResult;
 use App\Models\User;
@@ -159,6 +164,23 @@ class OnlineEntryReviewTest extends TestCase
 
         // again adds nothing
         $this->decide($entry)->assertSessionHasErrors('revision');
+        $this->assertSame(1, CompetitionTeam::count());
+    }
+
+    public function test_accepting_teams_and_individuals(): void
+    {
+        $leagues = ['leagues' => [$this->open->id]];
+
+        $this->form->update(['enters' => 'team']);
+        $this->decide($this->send([$this->item('team', 'A', [$this->item('competitor', 'Sam')], $leagues)]))->assertSessionHasNoErrors();
+        $this->assertSame($this->team()->id, Competitor::where('name', 'Sam')->sole()->team);
+        $this->assertSame(0, Club::count());
+
+        $this->form->update(['enters' => 'individual']);
+        $this->decide($this->send([$this->item('competitor', 'Alex', [], $leagues)], user: User::factory()->create()))->assertSessionHasNoErrors();
+        $alex = Competitor::where('name', 'Alex')->sole();
+        $this->assertNull($alex->team);
+        $this->assertSame(['Open'], $alex->leagues->pluck('name')->all());
         $this->assertSame(1, CompetitionTeam::count());
     }
 
@@ -332,6 +354,41 @@ class OnlineEntryReviewTest extends TestCase
 
         $this->actingAs($this->entrant)->post(route('manage.my_entries.withdraw', $entry));
         $this->decide($entry);
+        $this->assertSame(1, CompetitionTeam::count());
+    }
+
+    public function test_a_mark_counts_as_a_result(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->decide($entry);
+        $serc = new SERC();
+        $serc->forceFill(['name' => 'Dry SERC', 'competition' => $this->comp->id, 'scorable_entity' => 'team'])->save();
+        $judge = new SERCJudge();
+        $judge->forceFill(['name' => 'Judge', 'description' => '', 'serc' => $serc->id])->save();
+        $point = new SERCMarkingPoint();
+        $point->forceFill(['name' => 'Approach', 'weight' => 1, 'judge' => $judge->id, 'serc' => $serc->id])->save();
+        // 0 is a Mark
+        (new SERCResult())->forceFill(['marking_point' => $point->id, 'entity_type' => 'team', 'entity_id' => $this->team()->id, 'result' => 0])->save();
+
+        $this->assertStaysWhenWithdrawn($entry);
+    }
+
+    public function test_a_place_counts_as_a_result(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->decide($entry);
+        $heat = new Heat();
+        $heat->forceFill(['speed_event' => $this->event->id, 'heat' => 1, 'lane' => 1, 'entity_type' => 'team', 'entity_id' => $this->team()->id])->save();
+        (new EventOOF())->forceFill(['heat_lane' => $heat->id, 'event' => $this->event->id, 'oof' => 1])->save();
+
+        $this->assertStaysWhenWithdrawn($entry);
+    }
+
+    private function assertStaysWhenWithdrawn(OnlineEntry $entry): void
+    {
+        $this->actingAs($this->entrant)->post(route('manage.my_entries.withdraw', $entry));
+        $this->assertStringContainsString('A was taken out', $this->page($entry)['notices'][0]);
+        $this->decide($entry)->assertSessionHasNoErrors();
         $this->assertSame(1, CompetitionTeam::count());
     }
 

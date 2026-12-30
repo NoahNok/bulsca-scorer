@@ -14,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -115,6 +116,26 @@ class OnlineEntryTest extends TestCase
         $this->get($start)->assertRedirect(route('manage.my_entries.show', $entry));
         $this->start()->assertRedirect(route('manage.my_entries.show', $entry));
         $this->assertSame(1, OnlineEntry::count());
+    }
+
+    public function test_a_new_visitor_signs_up_and_sends_an_entry(): void
+    {
+        Notification::fake();
+        $start = route('manage.my_entries.start', $this->comp);
+        $password = 'correct-horse-battery-staple';
+
+        $this->get(route('landing.competition.enter', $this->comp->getSlug()))->assertSee($start);
+        $this->get($start)->assertRedirect(route('login'));
+        $this->post($this->appUrl('/register'), ['name' => 'New Person', 'email' => 'new@example.com', 'password' => $password, 'password_confirmation' => $password])
+            ->assertRedirect(route('confirm-email'));
+
+        $user = User::where('email', 'new@example.com')->sole();
+        $this->post($this->appUrl('/confirm-email'), ['pin' => $user->createOneTimePassword()->password])->assertRedirect($start);
+        $this->post(route('manage.my_entries.store', $this->comp))->assertSessionHasNoErrors();
+        $this->post(route('manage.my_entries.send', OnlineEntry::sole()), ['items' => $this->club(), 'confirmed' => true])->assertSessionHasNoErrors();
+
+        $this->assertSame('sent', OnlineEntry::sole()->status);
+        $this->assertTrue($user->refresh()->isJudgeOnly());
     }
 
     public function test_the_entry_code_is_needed_to_start(): void
