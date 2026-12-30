@@ -48,7 +48,7 @@
         acceptAll: { ready: number; overLimits: string[]; affectsOrders: boolean };
         result: { accepted: string[]; skipped: { title: string; reasons: string[] }[]; affectsOrders: boolean } | null;
         heatsUrl: string | null;
-        /** Null when the form has no questions */
+        /** Null when there's no entry form */
         orderTotalsUrl: string | null;
     } = $props();
 

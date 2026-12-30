@@ -8,9 +8,11 @@ use App\Mail\OnlineEntryReceivedMail;
 use App\Mail\OnlineEntryReminderMail;
 use App\Models\Activity\Activity;
 use App\Models\Competition;
+use App\Models\CompetitionTeam;
 use App\Models\EntryForm;
 use App\Models\EntryFormQuestion;
 use App\Models\OnlineEntry;
+use App\Models\OnlineEntryLink;
 use App\Models\User;
 use App\Support\Csv;
 use Illuminate\Database\QueryException;
@@ -307,6 +309,7 @@ class EntryQuestionsTest extends TestCase
 
         $this->accept();
         $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('entered', [['label' => 'Clubs', 'count' => 1], ['label' => 'Teams', 'count' => 1], ['label' => 'Competitors', 'count' => 2]])
             ->where('questions.0.rows.0', ['answer' => 'Total', 'count' => 5, 'who' => null])
             ->where('questions.1.rows.0', ['answer' => '=1+1', 'count' => null, 'who' => 'Sam (A)'])
             ->where('questions.2.rows.0', ['answer' => 'Large', 'count' => 2, 'who' => null]));
@@ -314,6 +317,16 @@ class EntryQuestionsTest extends TestCase
         $csv = $this->get("$url.csv")->assertOk()->streamedContent();
         $this->assertStringContainsString("Food,'=1+1,1,\"Sam (A)\"", $csv);
         $this->assertStringContainsString('"Shirt size",Large,2,', $csv);
+        $this->assertStringContainsString('Entered,Competitors,2,', $csv);
+
+        // another entry from the same club, and a team added by hand, which isn't theirs
+        $second = OnlineEntry::create(['competition' => $this->comp->id, 'draft' => []]);
+        $second->accounts()->attach(User::factory()->create(), ['competition' => $this->comp->id]);
+        $second->forceFill(['accepted_revision' => OnlineEntry::whereNotNull('accepted_revision')->value('accepted_revision')])->save();
+        $club = $this->comp->getClubs()->sole();
+        OnlineEntryLink::create(['online_entry' => $second->id, 'item' => 'club-second', 'entity_type' => 'club', 'entity_id' => $club->id]);
+        (new CompetitionTeam())->forceFill(['competition' => $this->comp->id, 'team' => 'By hand'])->save();
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('entered.0.count', 1)->where('entered.1.count', 1));
 
         $viewer = User::factory()->create();
         $this->comp->addAccount($viewer, ['view']);

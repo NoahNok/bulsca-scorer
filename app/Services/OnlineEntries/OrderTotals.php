@@ -4,6 +4,7 @@ namespace App\Services\OnlineEntries;
 
 use App\Models\Competition;
 use App\Models\EntryFormQuestion;
+use App\Models\OnlineEntryLink;
 
 /**
  * What everyone in the competition asked for, added up for each Question: shirts by size, meals, social numbers.
@@ -72,6 +73,28 @@ class OrderTotals
             })
             ->sortBy(fn ($total) => [$positions[$total['id']] ?? PHP_INT_MAX, $total['id']])
             ->values()->all();
+    }
+
+    /**
+     * How many clubs, teams and competitors the accepted entries have in the competition, for the kinds the form
+     * takes. Two entries can share a club, so it's what they became that's counted.
+     *
+     * @return array<int, array{label: string, count: int}>
+     */
+    public static function entered(Competition $comp): array
+    {
+        $links = OnlineEntryLink::whereIn('online_entry', $comp->onlineEntries()->whereNotNull('accepted_revision')->select('id'))
+            ->get()->groupBy('entity_type')->map->pluck('entity_id');
+
+        return collect($comp->entryForm?->levels())->map(fn (string $kind) => [
+            'label' => ucfirst($kind) . 's',
+            // not any since removed by hand
+            'count' => (match ($kind) {
+                'club' => $comp->getClubs(),
+                'team' => $comp->getCompetitionTeams(),
+                'competitor' => $comp->getCompetitors(),
+            })->whereIn('id', $links[$kind] ?? [])->count(),
+        ])->all();
     }
 
     private static function choiceLabel(?EntryFormQuestion $question, string $key): ?string

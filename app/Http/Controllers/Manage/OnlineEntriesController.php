@@ -83,7 +83,7 @@ class OnlineEntriesController extends Controller
             // What the last Accept all did
             'result' => session('acceptedAll'),
             'heatsUrl' => $this->heatsUrl($comp),
-            'orderTotalsUrl' => $comp->entryForm?->questions->isNotEmpty() ? route('manage.competitions.online_entries.order_totals', $comp) : null,
+            'orderTotalsUrl' => $comp->entryForm ? route('manage.competitions.online_entries.order_totals', $comp) : null,
         ]);
     }
 
@@ -125,6 +125,7 @@ class OnlineEntriesController extends Controller
     {
         return Inertia::render('Manage/Competition/OrderTotals', [
             'competition' => CompetitionHeader::for($comp),
+            'entered' => OrderTotals::entered($comp),
             'questions' => OrderTotals::for($comp),
             'waiting' => $comp->onlineEntries()->needsReview()->count(),
             'answersDeleted' => $comp->onlineEntries()->whereNotNull('answers_deleted_at')->exists(),
@@ -138,8 +139,9 @@ class OnlineEntriesController extends Controller
             fn ($row) => [$question['label'], $row['answer'], $row['count'] ?? 1, $row['who']],
             $question['rows'],
         ));
+        $entered = array_map(fn ($kind) => ['Entered', $kind['label'], $kind['count'], null], OrderTotals::entered($comp));
 
-        return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'How many', 'Who'], $rows);
+        return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'How many', 'Who'], [...$entered, ...$rows]);
     }
 
     public function accept(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
