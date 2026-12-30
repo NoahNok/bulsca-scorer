@@ -305,19 +305,24 @@ class EntryQuestionsTest extends TestCase
         $url = route('manage.competitions.online_entries.order_totals', $this->comp);
 
         $this->send([$shirts->id => 5], 400, $this->items([], [$size->id => 'large', $food->id => '=1+1'], [$size->id => 'large']))->assertSessionHasNoErrors();
-        $this->actingAs($this->organiser)->get($url)->assertInertia(fn (Assert $page) => $page->where('questions', [])->where('waiting', 1));
+        $this->actingAs($this->organiser)->get($url)->assertInertia(fn (Assert $page) => $page->where('waiting', 1)
+            ->where('entered.1', ['label' => 'Teams', 'accepted' => 0, 'pending' => 1])
+            ->where('questions.0.rows.0', ['answer' => 'Total', 'accepted' => 0, 'pending' => 5, 'who' => null])
+            ->where('questions.1.rows.0', ['answer' => '=1+1', 'accepted' => 0, 'pending' => 1, 'who' => 'Sam (A)']));
 
         $this->accept();
         $this->get($url)->assertInertia(fn (Assert $page) => $page
-            ->where('entered', [['label' => 'Clubs', 'count' => 1], ['label' => 'Teams', 'count' => 1], ['label' => 'Competitors', 'count' => 2]])
-            ->where('questions.0.rows.0', ['answer' => 'Total', 'count' => 5, 'who' => null])
-            ->where('questions.1.rows.0', ['answer' => '=1+1', 'count' => null, 'who' => 'Sam (A)'])
-            ->where('questions.2.rows.0', ['answer' => 'Large', 'count' => 2, 'who' => null]));
+            ->where('entered', [
+                ['label' => 'Clubs', 'accepted' => 1, 'pending' => 0], ['label' => 'Teams', 'accepted' => 1, 'pending' => 0], ['label' => 'Competitors', 'accepted' => 2, 'pending' => 0],
+            ])
+            ->where('questions.0.rows.0', ['answer' => 'Total', 'accepted' => 5, 'pending' => 0, 'who' => null])
+            ->where('questions.1.rows.0', ['answer' => '=1+1', 'accepted' => 1, 'pending' => 0, 'who' => 'Sam (A)'])
+            ->where('questions.2.rows.0', ['answer' => 'Large', 'accepted' => 2, 'pending' => 0, 'who' => null]));
 
         $csv = $this->get("$url.csv")->assertOk()->streamedContent();
-        $this->assertStringContainsString("Food,'=1+1,1,\"Sam (A)\"", $csv);
-        $this->assertStringContainsString('"Shirt size",Large,2,', $csv);
-        $this->assertStringContainsString('Entered,Competitors,2,', $csv);
+        $this->assertStringContainsString("Food,'=1+1,1,0,1,\"Sam (A)\"", $csv);
+        $this->assertStringContainsString('"Shirt size",Large,2,0,2,', $csv);
+        $this->assertStringContainsString('Entered,Competitors,2,0,2,', $csv);
 
         // another entry from the same club, and a team added by hand, which isn't theirs
         $second = OnlineEntry::create(['competition' => $this->comp->id, 'draft' => []]);
@@ -326,12 +331,42 @@ class EntryQuestionsTest extends TestCase
         $club = $this->comp->getClubs()->sole();
         OnlineEntryLink::create(['online_entry' => $second->id, 'item' => 'club-second', 'entity_type' => 'club', 'entity_id' => $club->id]);
         (new CompetitionTeam())->forceFill(['competition' => $this->comp->id, 'team' => 'By hand'])->save();
-        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('entered.0.count', 1)->where('entered.1.count', 1));
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('entered.0.accepted', 1)->where('entered.1.accepted', 1));
 
         $viewer = User::factory()->create();
         $this->comp->addAccount($viewer, ['view']);
         $this->actingAs($viewer)->get($url)->assertForbidden();
         $this->get("$url.csv")->assertForbidden();
+    }
+
+    public function test_a_waiting_change_only_has_the_difference_pending(): void
+    {
+        $shirts = $this->ask('quantity', ['label' => 'Polo shirts']);
+        $food = $this->ask('text', ['label' => 'Food']);
+        $size = $this->sizeQuestion();
+        $totals = fn (callable $check) => $this->actingAs($this->organiser)
+            ->get(route('manage.competitions.online_entries.order_totals', $this->comp))->assertInertia($check);
+
+        $this->send([$shirts->id => 5, $food->id => 'Vegan'], 200, $this->items([], [$size->id => 'large']));
+        $this->accept();
+        $entry = OnlineEntry::sole();
+        $this->send([$shirts->id => 3, $food->id => 'Halal'], 0, $this->items([], [$size->id => 'small']), $entry)->assertSessionHasNoErrors();
+
+        $totals(fn (Assert $page) => $page
+            ->where('entered.1', ['label' => 'Teams', 'accepted' => 1, 'pending' => 0])
+            ->where('questions.0.rows', [['answer' => 'Total', 'accepted' => 5, 'pending' => -2, 'who' => null]])
+            ->where('questions.1.rows.0.answer', 'Vegan')->where('questions.1.rows.0.accepted', 1)
+            ->where('questions.1.rows.1.answer', 'Halal')->where('questions.1.rows.1.pending', 1)
+            ->where('questions.2.rows', [
+                ['answer' => 'Small', 'accepted' => 0, 'pending' => 1, 'who' => null], ['answer' => 'Large', 'accepted' => 1, 'pending' => -1, 'who' => null],
+            ]));
+
+        // sent back, there's nothing waiting, and what was accepted stands
+        $entry->refresh()->update(['status' => 'sent_back']);
+        $totals(fn (Assert $page) => $page->where('questions.0.rows.0.accepted', 5)->where('questions.0.rows.0.pending', 0));
+
+        $entry->update(['status' => 'withdrawn']);
+        $totals(fn (Assert $page) => $page->where('questions.0.rows.0.pending', -5)->where('entered.2.pending', -2));
     }
 
     public function test_cells_that_look_like_formulas_are_kept_as_text(): void

@@ -120,7 +120,7 @@ class OnlineEntriesController extends Controller
         ]);
     }
 
-    /** What everyone accepted has asked for, to place orders from */
+    /** What everyone has asked for, accepted and pending, to place orders from */
     public function orderTotals(Competition $comp): Response
     {
         return Inertia::render('Manage/Competition/OrderTotals', [
@@ -136,12 +136,12 @@ class OnlineEntriesController extends Controller
     public function orderTotalsCsv(Competition $comp): StreamedResponse
     {
         $rows = collect(OrderTotals::for($comp))->flatMap(fn ($question) => array_map(
-            fn ($row) => [$question['label'], $row['answer'], $row['count'] ?? 1, $row['who']],
+            fn ($row) => [$question['label'], $row['answer'], $row['accepted'], $row['pending'], $row['accepted'] + $row['pending'], $row['who']],
             $question['rows'],
         ));
-        $entered = array_map(fn ($kind) => ['Entered', $kind['label'], $kind['count'], null], OrderTotals::entered($comp));
+        $entered = array_map(fn ($kind) => ['Entered', $kind['label'], $kind['accepted'], $kind['pending'], $kind['accepted'] + $kind['pending'], null], OrderTotals::entered($comp));
 
-        return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'How many', 'Who'], [...$entered, ...$rows]);
+        return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'Accepted', 'Pending', 'Total', 'Who'], [...$entered, ...$rows]);
     }
 
     public function accept(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
