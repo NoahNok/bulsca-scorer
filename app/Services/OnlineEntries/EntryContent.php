@@ -30,6 +30,9 @@ class EntryContent
 
     public const MAX_ITEMS = 500;
 
+    /** What a competitor is called once their name's been taken out */
+    public const NAME_REMOVED = 'Name removed';
+
     /** @var string[] */
     private array $levels;
 
@@ -111,6 +114,16 @@ class EntryContent
 
         // a club form is for one club
         return $this->levels[0] === 'club' ? array_slice($cleaned, 0, 1) : $cleaned;
+    }
+
+    /** The same items with no competitors' names. Clubs and teams keep theirs */
+    public static function withoutNames(array $items): array
+    {
+        return array_map(fn ($item) => [
+            ...$item,
+            'name' => $item['kind'] === 'competitor' ? self::NAME_REMOVED : $item['name'],
+            'children' => self::withoutNames($item['children'] ?? []),
+        ], $items);
     }
 
     private function cleanLevel(mixed $items, int $level): array

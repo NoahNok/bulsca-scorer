@@ -3,7 +3,7 @@
     read once it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
 -->
 <script lang="ts">
-    import { destroy, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
+    import { destroy, removeNames, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
     import { confirm } from "@/lib/confirm";
     import { shortDate } from "@/lib/dates";
     import { toastError } from "@/lib/toast.svelte";
@@ -38,6 +38,7 @@
             inCompetition: boolean;
             canEdit: boolean;
             canWithdraw: boolean;
+            canRemoveNames: boolean;
             unsentChanges: boolean;
             sentAt: string | null;
         };
@@ -155,6 +156,17 @@
             confirmVariant: "danger",
         });
         if (ok) router.post(withdraw(entry.id));
+    }
+
+    async function removeAllNames() {
+        const ok = await confirm({
+            title: "Remove competitors' names?",
+            description: "They're taken out of this entry for you and the Organiser. The competition's results don't change. It can't be undone.",
+            confirmLabel: "Remove names",
+            confirmVariant: "danger",
+        });
+        // the page has its own copy of the items, so start it again with the names gone
+        if (ok) router.post(removeNames(entry.id), {}, { onSuccess: () => (items = editable(saved)) });
     }
 
     async function discard() {
@@ -288,6 +300,9 @@
             {/if}
             {#if entry.canWithdraw}
                 <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={withdrawEntry}>Withdraw entry</button>
+            {/if}
+            {#if entry.canRemoveNames}
+                <button type="button" class="v2-btn v2-btn-sm" onclick={removeAllNames}>Remove competitors' names</button>
             {/if}
             {#if entry.status === "draft"}
                 <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={deleteDraft}>Delete draft</button>

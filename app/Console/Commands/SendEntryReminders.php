@@ -45,7 +45,7 @@ class SendEntryReminders extends Command
         EntryForm::where('enabled', true)->where('remind_closed', true)
             ->whereBetween('closes_at', [now()->subDays(2), now()])
             ->with('getCompetition')->get()
-            ->filter(fn (EntryForm $form) => EntryReminders::isDue($form->closes_at) && !EntryReminders::isOver($form->getCompetition))
+            ->filter(fn (EntryForm $form) => EntryReminders::isDue($form->closes_at) && !$form->getCompetition->isOver())
             ->each(fn (EntryForm $form) => $this->tellOrganisers($form));
     }
 

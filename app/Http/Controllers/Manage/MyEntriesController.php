@@ -107,6 +107,7 @@ class MyEntriesController extends Controller
                 'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
+                'canRemoveNames' => $entry->canRemoveNames(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
             ],
@@ -223,6 +224,20 @@ class MyEntriesController extends Controller
         });
 
         return back()->with('success', 'Changes discarded');
+    }
+
+    /** Takes competitors' names out of one that's over, so they aren't kept for longer than they're needed */
+    public function removeNames(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($entry) {
+            $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
+            abort_unless($entry->canRemoveNames(), 403);
+            $entry->removeNames();
+        });
+
+        return back()->with('success', 'Names removed');
     }
 
     /** Only a draft that's never been sent: anything else is withdrawn, so the Organisers still know of it */

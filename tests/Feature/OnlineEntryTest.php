@@ -395,4 +395,46 @@ class OnlineEntryTest extends TestCase
         $save('team')->assertSessionHasErrors('enters');
         $save('club')->assertSessionHasNoErrors();
     }
+
+    public function test_competitors_names_are_removed_from_a_past_entry(): void
+    {
+        $entry = $this->entry();
+        $this->send($entry, $this->club())->assertSessionHasNoErrors();
+        $this->send($entry, $this->club('B'))->assertSessionHasNoErrors();
+        $remove = fn (?User $user = null) => $this->actingAs($user ?? $this->entrant)->post(route('manage.my_entries.remove_names', $entry));
+
+        // not until the day after
+        Carbon::setTestNow('2026-07-01 12:00:00');
+        $remove()->assertForbidden();
+        Carbon::setTestNow('2026-07-02 12:00:00');
+        $remove(User::factory()->create())->assertNotFound();
+        $this->actingAs($this->entrant)->get(route('manage.my_entries.show', $entry))
+            ->assertInertia(fn (Assert $page) => $page->where('entry.canRemoveNames', true));
+        $remove()->assertSessionHasNoErrors();
+
+        // from every version, keeping the club and teams
+        $entry->refresh();
+        $this->assertSame(2, OnlineEntryRevision::count());
+        foreach ([$entry->draft, ...OnlineEntryRevision::pluck('content')] as $content) {
+            $this->assertStringNotContainsString('Sam', json_encode($content));
+            $this->assertSame('Bath', $content[0]['name']);
+            $this->assertSame('Name removed', $content[0]['children'][0]['children'][0]['name']);
+        }
+
+        // so there's nothing left to change or accept
+        $this->assertFalse($entry->canEdit());
+        $this->assertFalse($entry->needsReview());
+        $this->assertSame(0, $this->comp->onlineEntries()->needsReview()->count());
+
+        $organiser = User::factory()->create();
+        $this->comp->addAccount($organiser, ['teams']);
+        $this->actingAs($organiser)->post(route('manage.competitions.online_entries.accept', [$this->comp, $entry]), [
+            'revision' => $entry->latestRevision->id, 'status' => 'sent',
+        ])->assertSessionHasErrors('revision');
+        $this->post(route('manage.competitions.online_entries.accept_all', $this->comp));
+        $this->assertSame(0, CompetitionTeam::count());
+        $this->get(route('manage.competitions.online_entries', $this->comp))->assertOk();
+        $this->get(route('manage.competitions.online_entries.show', [$this->comp, $entry]))
+            ->assertInertia(fn (Assert $page) => $page->where('entry.namesRemoved', true));
+    }
 }

@@ -153,6 +153,12 @@ class Competition extends Model implements IInvitable, IJsonable
     }
 
     /** How people enter it online, once an Organiser has set that up */
+    /** Its day has passed, in the UK */
+    public function isOver(): bool
+    {
+        return $this->when->toDateString() < now(EntryForm::TIMEZONE)->toDateString();
+    }
+
     public function entryForm()
     {
         return $this->hasOne(EntryForm::class, 'competition');

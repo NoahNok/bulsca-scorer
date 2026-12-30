@@ -78,6 +78,7 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::post('/send', [MyEntriesController::class, 'send'])->name('send')->middleware('throttle:20,10');
                 Route::post('/withdraw', [MyEntriesController::class, 'withdraw'])->name('withdraw');
                 Route::post('/revert', [MyEntriesController::class, 'revert'])->name('revert');
+                Route::post('/remove-names', [MyEntriesController::class, 'removeNames'])->name('remove_names');
                 Route::delete('', [MyEntriesController::class, 'destroy'])->name('destroy');
             });
         });

@@ -2,7 +2,6 @@
 
 namespace App\Services\OnlineEntries;
 
-use App\Models\Competition;
 use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\User;
@@ -27,12 +26,6 @@ class EntryReminders
         return $hour >= 9 && $hour < 20;
     }
 
-    /** Nobody is reminded about entering once the competition's day has passed */
-    public static function isOver(Competition $comp): bool
-    {
-        return $comp->when->toDateString() < now(EntryForm::TIMEZONE)->toDateString();
-    }
-
     /** Whether something planned for then should go out now */
     public static function isDue(Carbon $at): bool
     {
@@ -49,8 +42,8 @@ class EntryReminders
         $comp = $entry->getCompetition;
         $form = $comp->entryForm;
 
-        if (!$form || !$entry->canEdit() || self::isOver($comp)) {
-            return [];
+        if (!$form || !$entry->canEdit() || $comp->isOver()) {
+            return []; // nobody is reminded about entering once the competition is over
         }
 
         // [kind, the time it counts from, days from then]

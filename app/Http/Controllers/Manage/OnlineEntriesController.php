@@ -40,7 +40,7 @@ class OnlineEntriesController extends Controller
         $rows = $entries->map(function (OnlineEntry $entry) use ($comp, &$growth, &$ready, &$affectsOrders) {
             $reasons = [];
 
-            if ($entry->status === 'sent') {
+            if ($entry->status === 'sent' && $entry->needsReview()) {
                 $review = new EntryReview($entry, $comp);
                 $reasons = $review->reasonsToSkip();
 
@@ -98,6 +98,7 @@ class OnlineEntriesController extends Controller
                 'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
                 'note' => $entry->note,
                 'needsReview' => $needsReview,
+                'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
                 'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
             ],
@@ -130,7 +131,7 @@ class OnlineEntriesController extends Controller
                 $comp = Competition::lockForUpdate()->findOrFail($comp->id);
                 $entry = OnlineEntry::lockForUpdate()->find($id);
 
-                if ($entry?->status !== 'sent') {
+                if ($entry?->status !== 'sent' || !$entry->needsReview()) {
                     return;
                 }
 
@@ -203,6 +204,8 @@ class OnlineEntriesController extends Controller
             Competition::lockForUpdate()->findOrFail($comp->id);
             $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
             abort_if($entry->status === 'draft', 404);
+            // over, and its Entrant has taken the names out: there's nothing left to decide on
+            $this->refuseUnless($entry->names_removed_at === null);
 
             $this->refuseUnless($entry->latestRevision?->id === $request->integer('revision') && $entry->status === $request->input('status'));
 
