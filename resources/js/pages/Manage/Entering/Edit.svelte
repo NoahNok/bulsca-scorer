@@ -1,6 +1,6 @@
 <!--
-    An Online entry (manage.my_entries.show): filled in and sent by whoever's entering, saving as they go, or
-    read once it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
+    An Online entry (manage.my_entries.show): filled in and sent by whoever's entering, saving as they go. Once
+    it's sent it's a summary to read, with an Edit button until it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
 -->
 <script lang="ts">
     import { destroy, removeNames, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
@@ -105,6 +105,24 @@
     const saveState = $derived(failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
     const hasUnsent = $derived(entry.sentAt !== null && entry.status !== "withdrawn" && (changed || entry.unsentChanges));
 
+    // Once it's sent it's a summary, until they choose to edit it. One with something still to send opens ready to
+    const toFinish = () => entry.status === "draft" || entry.status === "sent_back" || hasUnsent;
+    let editing = $state(toFinish());
+
+    async function edit() {
+        editing = true;
+        await tick();
+        document.getElementById(`${items[0]?.id}-name`)?.focus();
+    }
+
+    /** Back to the summary, unless there's something still to send */
+    async function stopEditing() {
+        editing = toFinish();
+        if (editing) return;
+        await tick();
+        document.getElementById("summary")?.focus({ preventScroll: true });
+    }
+
     async function addItem() {
         const added = newItem(form.levels[0]);
         items.push(added);
@@ -134,8 +152,9 @@
                 onSuccess: () => {
                     savedText = sent;
                     errors = {};
-                    changed = false;
+                    changed = text !== sent; // typed while it was sending
                     confirmed = false;
+                    stopEditing();
                 },
                 onError: showErrors,
                 onFinish: () => {
@@ -157,7 +176,7 @@
             confirmLabel: "Withdraw",
             confirmVariant: "danger",
         });
-        if (ok) router.post(withdraw(entry.id));
+        if (ok) router.post(withdraw(entry.id), {}, { onSuccess: stopEditing });
     }
 
     async function removeAllNames() {
@@ -192,6 +211,8 @@
                     savedText = JSON.stringify(items);
                     errors = {};
                     changed = false;
+                    confirmed = false;
+                    stopEditing();
                 },
                 onFinish: () => (sending = false),
             },
@@ -260,7 +281,7 @@
         {/if}
     </div>
 
-    {#if entry.canEdit}
+    {#if entry.canEdit && editing}
         <form class="mt-8" onsubmit={submit} novalidate>
             <div class="flex flex-col gap-4">
                 {#each items as item, i (item.id)}
@@ -290,13 +311,23 @@
 
                 <div class="mt-6 flex flex-wrap items-center gap-4">
                     <button type="submit" class="v2-btn v2-btn-primary" disabled={preview || sending}>{entry.sentAt ? "Send again" : "Send entry"}</button>
+                    {#if !toFinish()}<button type="button" class="v2-btn" disabled={sending} onclick={() => { errors = {}; confirmed = false; stopEditing(); }}>Cancel</button>{/if}
                     <span class="text-sm font-semibold text-v2-muted" role="status">{saveState}</span>
                 </div>
                 {#if form.closes && form.status === "open"}<p class="mt-3 text-sm text-v2-muted">You can change it until {form.closes} (UK time).</p>{/if}
             </div>
         </form>
     {:else}
-        <div class="mt-8"><EntryItemList {items} {form} /></div>
+        <section class="mt-8" aria-labelledby="summary">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 id="summary" tabindex="-1" class="text-lg font-extrabold uppercase outline-none">Your entry</h2>
+                {#if entry.canEdit}<button type="button" class="v2-btn v2-btn-sm" onclick={edit}>Edit entry</button>{/if}
+            </div>
+            <EntryItemList {items} {form} />
+            {#if entry.canEdit && form.closes && form.status === "open"}
+                <p class="mt-3 text-sm text-v2-muted">You can edit it and send it again until {form.closes} (UK time).</p>
+            {/if}
+        </section>
     {/if}
 
     {#if !preview}
