@@ -16,9 +16,9 @@ class OnlineEntry extends Model
     /** draft has never been sent. A change to one that has leaves the status alone until it's sent again */
     public const STATUSES = ['draft', 'sent', 'sent_back', 'accepted', 'declined', 'withdrawn'];
 
-    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note'];
+    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at'];
 
-    protected $casts = ['draft' => 'array'];
+    protected $casts = ['draft' => 'array', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime'];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -31,13 +31,19 @@ class OnlineEntry extends Model
     public function accounts()
     {
         return $this->belongsToMany(User::class, 'online_entry_accounts', 'online_entry', 'user')
-            ->withPivot('role')
+            ->withPivot('role', 'reminders')
             ->withTimestamps();
     }
 
     public function revisions()
     {
         return $this->hasMany(OnlineEntryRevision::class, 'online_entry');
+    }
+
+    /** The reminder emails that have gone out about it */
+    public function reminders()
+    {
+        return $this->hasMany(OnlineEntryReminder::class, 'online_entry');
     }
 
     public function latestRevision()

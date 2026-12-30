@@ -160,7 +160,7 @@ class OnlineEntriesController extends Controller
             // a declined or accepted one too, so a decision can be undone or a mistake put right
             $this->refuseUnless(in_array($entry->status, ['sent', 'accepted', 'declined']));
 
-            $entry->update(['status' => 'sent_back', 'note' => $note]);
+            $entry->update(['status' => 'sent_back', 'note' => $note, 'sent_back_at' => now()]);
             $this->record($entry, 'ONLINE_ENTRY_SENT_BACK', 'Sent back an online entry', 'sent_back');
         });
 

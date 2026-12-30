@@ -31,6 +31,9 @@ class EntryForm extends Model
         'ask_competitors' => true,
         'ask_leagues' => true,
         'ask_seeds' => true,
+        'remind_unsent' => true,
+        'remind_sent_back' => true,
+        'remind_closed' => true,
     ];
 
     protected $casts = [
@@ -40,6 +43,10 @@ class EntryForm extends Model
         'ask_competitors' => 'boolean',
         'ask_leagues' => 'boolean',
         'ask_seeds' => 'boolean',
+        'remind_unsent' => 'boolean',
+        'remind_sent_back' => 'boolean',
+        'remind_closed' => 'boolean',
+        'closed_email_for' => 'datetime',
     ];
 
     // only given to Organisers, on purpose

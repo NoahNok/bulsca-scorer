@@ -10,6 +10,7 @@ use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\User;
 use App\Services\OnlineEntries\EntryContent;
+use App\Services\OnlineEntries\EntryReminders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +111,7 @@ class MyEntriesController extends Controller
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
             ],
             'items' => $entry->draft,
+            'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
             'preview' => false,
         ]);
     }
@@ -139,6 +141,7 @@ class MyEntriesController extends Controller
         DB::transaction(function () use ($request, $entry) {
             $entry = $this->lockForEditing($entry);
             $entry->draft = $this->content($entry)->clean($request->input('items'));
+            $entry->unsent_since = $entry->hasUnsentChanges() ? ($entry->unsent_since ?? now()) : null;
             $entry->save();
         });
 
@@ -172,6 +175,7 @@ class MyEntriesController extends Controller
 
             $entry->revisions()->create(['user' => $request->user()->id, 'content' => $items]);
             $entry->status = 'sent';
+            $entry->unsent_since = null;
             $entry->note = null;
             $entry->save();
 
@@ -214,6 +218,7 @@ class MyEntriesController extends Controller
             $standing = $entry->standingRevision() ?? abort(404);
 
             $entry->draft = $standing->content;
+            $entry->unsent_since = null;
             $entry->save();
         });
 

@@ -24,6 +24,7 @@
         form,
         entry,
         items: saved,
+        remindersUrl,
         preview,
     }: {
         competition: { id: number; name: string; when: string; where: string; url: string };
@@ -41,6 +42,8 @@
             sentAt: string | null;
         };
         items: EntryItem[];
+        /** Null in a preview */
+        remindersUrl: string | null;
         preview: boolean;
     } = $props();
 
@@ -207,6 +210,7 @@
     <p class="mt-2 text-v2-muted">
         {shortDate(competition.when)} · {competition.where}
         {#if !preview}· <a href={competition.url} class="v2-link-inline">About entering</a>{/if}
+        {#if remindersUrl}· <a href={remindersUrl} class="v2-link-inline">Reminder emails</a>{/if}
     </p>
 
     <div class="mt-5 flex flex-col gap-3">

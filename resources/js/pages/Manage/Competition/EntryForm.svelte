@@ -46,6 +46,9 @@
             team_limit: number | null;
             competitor_limit: number | null;
             code: string | null;
+            remind_unsent: boolean;
+            remind_sent_back: boolean;
+            remind_closed: boolean;
         };
         status: EntryFormState;
         /** The public page to share */
@@ -216,6 +219,14 @@
                         <Field id="ef-{name}" {name} type="number" {label} min={1} inputmode="numeric" placeholder="No limit" value={form[name] === null ? "" : String(form[name])} error={errors[name]} />
                     {/each}
                 </div>
+            </section>
+
+            <section class={section} aria-labelledby="ef-reminders">
+                <h3 id="ef-reminders" class={heading}>Reminder emails</h3>
+                <p class={lead}>Sent between 09:00 and 20:00. People can turn off their own.</p>
+                <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it." />
+                <Switch name="remind_sent_back" label="Entries you sent back" checked={form.remind_sent_back} hint="After 3 days, and 1 day before entries close, if they haven't sent it again." />
+                <Switch name="remind_closed" label="When entries close" checked={form.remind_closed} hint="To everyone who can review entries, with what's waiting." />
             </section>
 
             <UnsavedChanges dirty={isDirty} />

@@ -46,6 +46,9 @@ class SaveEntryFormRequest extends FormRequest
             'club_limit' => $limit,
             'team_limit' => $limit,
             'competitor_limit' => $limit,
+            'remind_unsent' => ['sometimes', 'boolean'],
+            'remind_sent_back' => ['sometimes', 'boolean'],
+            'remind_closed' => ['sometimes', 'boolean'],
             'needs_code' => ['required', 'boolean'],
             'code' => ['nullable', Rule::requiredIf($this->boolean('needs_code')), 'regex:' . EntryForm::CODE_FORMAT],
         ];

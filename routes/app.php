@@ -18,6 +18,7 @@ use App\Http\Controllers\Manage\CompetitionEntriesController;
 use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
 use App\Http\Controllers\Manage\EntryFormController;
+use App\Http\Controllers\Manage\EntryRemindersController;
 use App\Http\Controllers\Manage\HeatsAndDrawsController;
 use App\Http\Controllers\Manage\HeatsController;
 use App\Http\Controllers\Manage\DrawsController;
@@ -56,6 +57,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
     require __DIR__ . '/auth.php';
+
+    // Turning reminder emails off, from the link in one: the signature stands in for signing in
+    Route::middleware('signed:relative')->group(function () {
+        Route::get('/entry-reminders/{entry}/{user}', [EntryRemindersController::class, 'show'])->name('manage.entry_reminders');
+        Route::post('/entry-reminders/{entry}/{user}', [EntryRemindersController::class, 'update'])->name('manage.entry_reminders.update');
+    });
 
     // Every account, Basic ones included: entering competitions, and their own account
     Route::middleware('auth')->group(function () {

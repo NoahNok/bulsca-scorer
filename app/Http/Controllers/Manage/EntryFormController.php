@@ -24,7 +24,7 @@ class EntryFormController extends Controller
         return Inertia::render('Manage/Competition/EntryForm', [
             'competition' => CompetitionHeader::for($comp),
             'form' => [
-                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit', 'code']),
+                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_closed']),
                 'opens_at' => EntryForm::toLocalInput($form->opens_at),
                 'closes_at' => EntryForm::toLocalInput($form->closes_at),
             ],
@@ -49,6 +49,7 @@ class EntryFormController extends Controller
             ...MyEntriesController::formProps($form, $comp),
             'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'unsentChanges' => false, 'sentAt' => null],
             'items' => (new EntryContent($form, $comp))->blank(),
+            'remindersUrl' => null,
             'preview' => true,
         ]);
     }
