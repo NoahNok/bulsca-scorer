@@ -93,8 +93,8 @@ class OrganisationViolationsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Manage/Organisation/Violations')
-                ->where('organisation.tabs.5.label', 'Violations')
-                ->where('organisation.tabs.5.current', true)
+                ->where('organisation.tabs.6.label', 'Violations')
+                ->where('organisation.tabs.6.current', true)
                 ->where('events', ['Swim & Tow', 'SERC'])
                 // By code
                 ->where('dqs.0.code', 3)

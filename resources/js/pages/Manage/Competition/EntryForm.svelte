@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
     import { update } from "@/actions/App/Http/Controllers/Manage/EntryFormController";
+    import { confirm } from "@/lib/confirm";
     import { plural } from "@/lib/plural";
     import { toastError, toastSuccess } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
@@ -15,7 +16,9 @@
     import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
     import EntryFormStatus from "@/manage/entries/EntryFormStatus.svelte";
     import type { CompetitionHeader, EntryFormState } from "@/manage/types";
+    import { closeOnBackdrop } from "@/manage/ui";
     import { entries } from "@/routes/manage/competitions";
+    import { from_template, save_template } from "@/routes/manage/competitions/entry_form";
     import { Form, Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
 
@@ -29,6 +32,7 @@
         newCode,
         started,
         previewUrl,
+        templates,
         keepAtMost,
         questions,
         usesSeeds,
@@ -71,6 +75,8 @@
         started: boolean;
         /** Null until it's been saved */
         previewUrl: string | null;
+        /** The organisation's Entry form templates. canSave is for its own Organisers, once the form's been saved */
+        templates: { choices: { id: number; name: string }[]; canSave: boolean };
         /** Months. Less than 24 once entries have been sent */
         keepAtMost: number;
         /** Null until it's been saved */
@@ -108,6 +114,44 @@
         codeRow?.querySelector("input")?.dispatchEvent(new Event("input", { bubbles: true }));
         // the next one, ready for another click
         router.reload({ only: ["newCode"] });
+    }
+
+    // Templates: starting from one replaces the form, so the page starts again with what comes back
+
+    let templating = $state(false);
+
+    async function startFrom(event: SubmitEvent) {
+        event.preventDefault();
+        const template = new FormData(event.currentTarget as HTMLFormElement).get("template");
+        const ok =
+            !previewUrl ||
+            (await confirm({
+                title: "Start again from this template?",
+                description: "It replaces this form's settings and questions. Dates and the entry code stay as they are.",
+                confirmLabel: "Replace",
+                confirmVariant: "danger",
+            }));
+        if (!ok) return;
+        router.post(
+            from_template(competition.id),
+            { template },
+            {
+                preserveState: "errors",
+                onStart: () => (templating = true),
+                onFinish: () => (templating = false),
+                onError: (errors) => toastError("Not started", errors.template),
+            },
+        );
+    }
+
+    let dialog = $state<HTMLDialogElement>()!;
+    let opened = $state(0);
+    let replacing = $state("");
+
+    function openSave() {
+        opened++;
+        replacing = "";
+        dialog.showModal();
     }
 
     async function copy(text: string, what: string) {
@@ -312,5 +356,53 @@
                 {/if}
             {/if}
         </section>
+        {#if templates.canSave || (templates.choices.length > 0 && !started)}
+            <section class="mt-8" aria-labelledby="ef-template">
+                <h3 id="ef-template" class={heading}>Templates</h3>
+                <p class={lead}>Reuse a form in another of your organisation's competitions.</p>
+                {#if templates.choices.length > 0 && !started}
+                    <form onsubmit={startFrom} class="mb-4">
+                        <div class="v2-field">
+                            <label for="ef-template-pick">Start from</label>
+                            <select id="ef-template-pick" name="template" class="v2-input w-full">
+                                {#each templates.choices as template (template.id)}<option value={template.id}>{template.name}</option>{/each}
+                            </select>
+                        </div>
+                        <button type="submit" class="v2-btn v2-btn-sm mt-3" disabled={templating}>Use template</button>
+                    </form>
+                {/if}
+                {#if templates.canSave}<button type="button" class="v2-btn v2-btn-sm" onclick={openSave}>Save as a template…</button>{/if}
+            </section>
+        {/if}
     {/snippet}
 </SidebarPage>
+
+<dialog bind:this={dialog} class="v2-modal" aria-labelledby="ef-save-title" onclick={closeOnBackdrop}>
+    <h2 id="ef-save-title">Save as a template</h2>
+    <p>It copies the form and its questions as you last saved them, without the dates or entry code. Forms already made from a template don't change.</p>
+    {#key opened}
+        <Form action={save_template(competition.id)} options={{ preserveScroll: true, preserveState: true }} onSuccess={() => dialog.close()}>
+            {#snippet children({ errors, processing })}
+                {#if templates.choices.length > 0}
+                    <div class="v2-field mt-5">
+                        <label for="ef-save-replace">Save to</label>
+                        <select id="ef-save-replace" name="replace" class="v2-input w-full" bind:value={replacing}>
+                            <option value="">A new template</option>
+                            {#each templates.choices as template (template.id)}<option value={String(template.id)}>Replace {template.name}</option>{/each}
+                        </select>
+                        {#if errors.replace}<span class="v2-error">{errors.replace}</span>{/if}
+                    </div>
+                {/if}
+                {#if !replacing}
+                    <div class="mt-5">
+                        <Field id="ef-save-name" name="name" label="Name" required maxlength={100} autocomplete="off" placeholder="League competition" error={errors.name} />
+                    </div>
+                {/if}
+                <div class="mt-6 flex flex-wrap justify-end gap-2">
+                    <button type="button" class="v2-btn" onclick={() => dialog.close()}>Cancel</button>
+                    <button type="submit" class="v2-btn v2-btn-primary" disabled={processing}>{replacing ? "Replace template" : "Save template"}</button>
+                </div>
+            {/snippet}
+        </Form>
+    {/key}
+</dialog>

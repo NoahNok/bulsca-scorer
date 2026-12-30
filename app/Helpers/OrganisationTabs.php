@@ -22,6 +22,7 @@ class OrganisationTabs
         ['Accounts', 'manage.organisations.accounts', 'admin', ['manage.organisations.accounts'], true],
         ['Officials', 'manage.organisations.officials', 'admin', ['manage.organisations.officials'], true],
         ['Scoring', 'manage.organisations.scoring', 'admin', ['manage.organisations.scoring'], true],
+        ['Entry forms', 'manage.organisations.entry_forms', 'admin', ['manage.organisations.entry_forms'], true],
         ['Violations', 'manage.organisations.violations', 'admin', ['manage.organisations.violations'], true],
         ['Settings', 'manage.organisations.settings', 'admin', ['manage.organisations.settings'], true],
     ];
