@@ -20,7 +20,7 @@ class EntryFormQuestion extends Model
     /** What's kept with an Online entry when it's sent */
     private const SNAPSHOT = ['id', 'scope', 'type', 'label', 'choices', 'unit_price'];
 
-    protected $fillable = ['scope', 'type', 'label', 'help', 'required', 'choices', 'unit_price', 'min', 'max', 'position'];
+    protected $fillable = ['scope', 'type', 'label', 'help', 'required', 'choices', 'unit_price', 'min', 'max', 'position', 'template_key'];
 
     protected $casts = [
         'required' => 'boolean',

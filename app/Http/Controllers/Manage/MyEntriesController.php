@@ -11,11 +11,13 @@ use App\Models\OnlineEntry;
 use App\Models\User;
 use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryContent;
+use App\Services\OnlineEntries\EntryCopy;
 use App\Services\OnlineEntries\EntryPrices;
 use App\Services\OnlineEntries\EntryReminders;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -65,6 +67,7 @@ class MyEntriesController extends Controller
         return Inertia::render('Manage/Entering/Start', [
             'competition' => $this->competition($comp),
             'needsCode' => $form->needsCode(),
+            'past' => $form->isOpen() ? $this->past($request->user()) : [],
             'status' => $form->status(),
         ]);
     }
@@ -84,15 +87,47 @@ class MyEntriesController extends Controller
 
         $this->checkCode($request, $form, $comp);
 
-        $entry = DB::transaction(function () use ($user, $comp, $form) {
-            $entry = OnlineEntry::create(['competition' => $comp->id, 'draft' => (new EntryContent($form, $comp))->blank()]);
+        $copy = $request->filled('copy') ? $this->copy($request, $form, $comp) : null;
+
+        $entry = DB::transaction(function () use ($user, $comp, $form, $copy) {
+            $entry = new OnlineEntry(['competition' => $comp->id, 'draft' => $copy->items ?? (new EntryContent($form, $comp))->blank()]);
+            $entry->answers = $copy?->answers ?: null;
+            $entry->save();
             // refused by the table if they've another for this competition, from a double click
             $entry->accounts()->attach($user->id, ['role' => 'owner', 'competition' => $comp->id]);
 
             return $entry;
         });
 
-        return redirect()->route('manage.my_entries.show', $entry);
+        return redirect()->route('manage.my_entries.show', $entry)
+            ->with('copied', $copy ? ['lost' => $copy->lost] : null);
+    }
+
+    /** Their own sent entries that have something to copy, latest competition first */
+    private function past(User $user): Collection
+    {
+        return $user->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision')->get()
+            ->filter(fn (OnlineEntry $entry) => EntryCopy::canCopy($entry))
+            ->sortByDesc(fn (OnlineEntry $entry) => $entry->getCompetition->when)
+            ->map(fn (OnlineEntry $entry) => [
+                'id' => $entry->id,
+                'competition' => $entry->getCompetition->name,
+                'when' => $entry->getCompetition->when->toDateString(),
+                'title' => $entry->title(),
+            ])
+            ->values();
+    }
+
+    private function copy(Request $request, EntryForm $form, Competition $comp): EntryCopy
+    {
+        $id = $request->input('copy');
+        $from = is_string($id) ? $request->user()->onlineEntries()->whereKey($id)->first() : null;
+
+        if (!$from || !EntryCopy::canCopy($from)) {
+            throw ValidationException::withMessages(['copy' => "That entry can't be copied."]);
+        }
+
+        return new EntryCopy($from, $form, $comp);
     }
 
     public function show(Request $request, OnlineEntry $entry): Response
@@ -121,6 +156,8 @@ class MyEntriesController extends Controller
             'answers' => $entry->answers ?? [],
             'sent' => $this->standing($entry),
             'payment' => $this->payment($entry),
+            // only straight after copying a past entry into it
+            'copied' => session('copied'),
             'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
             'preview' => false,
         ]);

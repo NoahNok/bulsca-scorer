@@ -56,7 +56,13 @@ class EntryQuestionsController extends Controller
     public function update(Competition $comp, EntryFormQuestion $question, SaveEntryQuestionRequest $request): RedirectResponse
     {
         $this->authorizeQuestion($comp, $question);
-        $question->update($request->columns());
+        $question->fill($request->columns());
+
+        // now a different question, so answers to the one on the template don't belong to it
+        if ($question->isDirty(['scope', 'type'])) {
+            $question->template_key = null;
+        }
+        $question->save();
 
         return back()->with('success', 'Question saved');
     }

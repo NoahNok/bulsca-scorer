@@ -32,6 +32,7 @@
         answers: savedAnswers,
         sent,
         payment,
+        copied,
         remindersUrl,
         preview,
     }: {
@@ -60,6 +61,8 @@
         sent: { questions: EntryQuestion[]; prices: PriceLine[] } | null;
         /** What they last sent comes to, and what the Organiser has recorded as paid. Null when there's nothing to say */
         payment: (EntryBalance & { accepted: boolean; payments: { id: number; amount: number; paidOn: string }[] }) | null;
+        /** Just made from a past entry, with what didn't carry over. Gone on the next visit */
+        copied: { lost: string[] } | null;
         /** Null in a preview */
         remindersUrl: string | null;
         preview: boolean;
@@ -286,6 +289,18 @@
         {#if preview}
             <Alert tone="info" title="Preview">This is what people fill in. Nothing you type here is kept.</Alert>
         {:else}
+            {#if copied}
+                {#if copied.lost.length > 0}
+                    <Alert tone="warning" title="Copied, but check it">
+                        This didn't carry over:
+                        <ul class="mt-1 list-disc pl-5">
+                            {#each copied.lost as lost (lost)}<li class="wrap-anywhere">{lost}</li>{/each}
+                        </ul>
+                    </Alert>
+                {:else}
+                    <Alert tone="success" title="Copied">Check it's still right, then send it.</Alert>
+                {/if}
+            {/if}
             {#if entry.namesRemoved}
                 <Alert tone="info" title="Names removed">You've removed the competitors' names, so this entry can't be changed or reviewed any more.</Alert>
             {:else if entry.status === "sent_back"}

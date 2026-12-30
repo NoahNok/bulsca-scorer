@@ -26,7 +26,8 @@
             (the names of clubs, teams and competitors, their leagues and seed times, answers to the organiser's
             questions, and what it comes to), each version you send, when you
             sent it, and the organiser's decision and any note to you (contract). Your draft saves as you go. The
-            organiser can't see it until you send it, only how many drafts there are.</li>
+            organiser can't see it until you send it, only how many drafts there are. You can copy one you've sent into
+            another competition's entry form, which makes a new draft there.</li>
         <li><strong>Payments for online entries:</strong> we don't take payments, so we never have your card or bank
             details. The organiser can record the amount and date of each payment they receive for your entry, with a
             note, and we keep who recorded or reversed it (contract).</li>

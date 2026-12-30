@@ -10,6 +10,7 @@ use App\Models\Competition;
 use App\Models\EntryForm;
 use App\Services\OnlineEntries\EntryContent;
 use App\Support\Money;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 /**
@@ -46,6 +47,11 @@ class EntryFormController extends Controller
                 'url' => route('manage.competitions.entry_questions', $comp),
                 'count' => $form->questions()->whereNull('archived_at')->count(),
             ] : null,
+            'templates' => [
+                // to start from, until anyone's started an entry
+                'choices' => $comp->getOrganisation?->entryFormTemplates()->get(['id', 'name']) ?? [],
+                'canSave' => $form->exists && $comp->getOrganisation && Gate::allows('access', [$comp->getOrganisation, 'admin']),
+            ],
             'previewUrl' => $form->exists ? route('manage.competitions.entry_form.preview', $comp) : null,
             'hasLeagues' => $comp->getLeagues()->exists(),
         ]);
@@ -63,6 +69,7 @@ class EntryFormController extends Controller
             'answers' => [],
             'sent' => null,
             'payment' => null,
+            'copied' => null,
             'remindersUrl' => null,
             'preview' => true,
         ]);

@@ -18,6 +18,7 @@ use App\Http\Controllers\Manage\CompetitionEntriesController;
 use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
 use App\Http\Controllers\Manage\EntryFormController;
+use App\Http\Controllers\Manage\EntryFormTemplatesController;
 use App\Http\Controllers\Manage\EntryQuestionsController;
 use App\Http\Controllers\Manage\FinanceController;
 use App\Http\Controllers\Manage\EntryRemindersController;
@@ -150,6 +151,8 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::get('/entry-form', [EntryFormController::class, 'edit'])->name('manage.competitions.entry_form');
                 Route::get('/entry-form/preview', [EntryFormController::class, 'preview'])->name('manage.competitions.entry_form.preview');
                 Route::post('/entry-form', [EntryFormController::class, 'update'])->name('manage.competitions.entry_form.update');
+                Route::post('/entry-form/save-template', [EntryFormTemplatesController::class, 'store'])->name('manage.competitions.entry_form.save_template');
+                Route::post('/entry-form/from-template', [EntryFormTemplatesController::class, 'apply'])->name('manage.competitions.entry_form.from_template');
 
                 Route::prefix('/entry-form/questions')->group(function () {
                     Route::get('', [EntryQuestionsController::class, 'index'])->name('manage.competitions.entry_questions');
@@ -421,6 +424,10 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::get('/scoring/{template}/edit', [OrganisationScoringController::class, 'editTemplate'])->whereNumber('template')->name('scoring.templates.edit');
                 Route::post('/scoring/{template}', [OrganisationScoringController::class, 'updateTemplate'])->whereNumber('template')->name('scoring.templates.update');
                 Route::delete('/scoring/{template}', [OrganisationScoringController::class, 'destroyTemplate'])->whereNumber('template')->name('scoring.templates.destroy');
+
+                Route::get('/entry-forms', [EntryFormTemplatesController::class, 'index'])->name('entry_forms');
+                Route::post('/entry-forms/{template}', [EntryFormTemplatesController::class, 'update'])->whereNumber('template')->name('entry_forms.update');
+                Route::delete('/entry-forms/{template}', [EntryFormTemplatesController::class, 'destroy'])->whereNumber('template')->name('entry_forms.destroy');
 
                 // Still /infractions, so old links work
                 Route::get('/infractions', [ViolationCodesController::class, 'index'])->name('violations');

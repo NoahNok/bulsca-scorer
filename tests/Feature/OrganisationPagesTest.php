@@ -69,7 +69,7 @@ class OrganisationPagesTest extends TestCase
                 ->component('Manage/Organisation/Overview')
                 ->where('organisation.name', 'Cardiff ULSC')
                 ->where('organisation.tabs', fn ($tabs) => collect($tabs)->pluck('label')->all() === [
-                    'Overview', 'Championships', 'Accounts', 'Officials', 'Scoring', 'Violations', 'Settings',
+                    'Overview', 'Championships', 'Accounts', 'Officials', 'Scoring', 'Entry forms', 'Violations', 'Settings',
                 ])
                 ->where('organisation.tabs.0.current', true)
                 ->where('competitions', fn ($comps) => collect($comps)->pluck('name')->all() === [
@@ -109,7 +109,7 @@ class OrganisationPagesTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Manage/Organisation/Settings')
-                ->where('organisation.tabs.6.current', true)
+                ->where('organisation.tabs.7.current', true)
                 ->where('settings.name', 'Cardiff ULSC')
                 ->where('settings.logo', null));
     }

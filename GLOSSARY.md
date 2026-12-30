@@ -124,6 +124,9 @@ _Avoid_: Sign-up, registration
 What an Organiser asks for when people enter a competition: who enters, the Questions, prices and dates.
 _Avoid_: Registration form, sign-up
 
+**Entry form template**:
+An organisation's copy of an Entry form, to start other competitions' from. It's copied in, not linked, like a Scoring template.
+
 **Online entry**:
 What one account sends in through an Entry form. It isn't part of the competition until an Organiser accepts it.
 _Avoid_: Submission (that's a DQ or penalty), registration, application
