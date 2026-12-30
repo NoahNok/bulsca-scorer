@@ -40,12 +40,13 @@ class OnlineEntriesController extends Controller
         // What Accept all would do
         $growth = ['club' => 0, 'team' => 0, 'competitor' => 0];
         $ready = 0;
+        $unpaid = 0;
         $affectsOrders = false;
 
         // only for someone who can open Finance
         $seesPayments = Gate::allows('access', [$comp, 'finance']);
 
-        $rows = $entries->map(function (OnlineEntry $entry) use ($comp, $seesPayments, &$growth, &$ready, &$affectsOrders) {
+        $rows = $entries->map(function (OnlineEntry $entry) use ($comp, $seesPayments, &$growth, &$ready, &$unpaid, &$affectsOrders) {
             $reasons = [];
 
             if ($entry->status === 'sent' && $entry->needsReview()) {
@@ -54,6 +55,7 @@ class OnlineEntriesController extends Controller
 
                 if ($reasons === []) {
                     $ready++;
+                    $unpaid += $seesPayments && (new EntryBalance($entry))->toPay() > 0 ? 1 : 0;
                     $affectsOrders = $affectsOrders || $review->affectsOrders();
                     foreach ($review->growth() as $kind => $count) {
                         $growth[$kind] += $count;
@@ -82,6 +84,8 @@ class OnlineEntriesController extends Controller
             'drafts' => $comp->onlineEntries()->where('status', 'draft')->count(),
             'acceptAll' => [
                 'ready' => $ready,
+                // with something left to pay. 0 for someone who can't open Finance
+                'unpaid' => $unpaid,
                 'overLimits' => EntryReview::overLimits($comp, $growth),
                 'affectsOrders' => $affectsOrders,
             ],

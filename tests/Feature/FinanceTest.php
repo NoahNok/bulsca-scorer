@@ -221,6 +221,25 @@ class FinanceTest extends TestCase
         $this->assertSame(1, OnlineEntryPayment::count());
     }
 
+    public function test_accept_all_warns_about_unpaid_entries(): void
+    {
+        $entry = $this->send(1);
+        $second = OnlineEntry::create(['competition' => $this->comp->id, 'draft' => []]);
+        $second->accounts()->attach(User::factory()->create(), ['competition' => $this->comp->id]);
+        $this->send(1, $second, 'Second Team');
+        $reviewer = User::factory()->create();
+        $this->comp->addAccount($reviewer, ['teams']);
+        $warned = fn (User $user, int $unpaid) => $this->actingAs($user)->get(route('manage.competitions.online_entries', $this->comp))
+            ->assertInertia(fn (Assert $page) => $page->where('acceptAll.ready', 2)->where('acceptAll.unpaid', $unpaid));
+
+        $this->pay($entry, 2500, '10');
+        $warned($this->organiser, 2);
+        $this->pay($entry, 1500);
+        $warned($this->organiser, 1);
+        // no Finance access, so nothing about payment
+        $warned($reviewer, 0);
+    }
+
     public function test_bad_payments_are_refused(): void
     {
         $entry = $this->send(1);

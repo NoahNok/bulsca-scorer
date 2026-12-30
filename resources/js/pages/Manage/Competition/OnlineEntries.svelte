@@ -48,7 +48,8 @@
         entries: Row[];
         /** Started, but not sent */
         drafts: number;
-        acceptAll: { ready: number; overLimits: string[]; affectsOrders: boolean };
+        /** unpaid: of those ready, how many have something left to pay. 0 when they can't open Finance */
+        acceptAll: { ready: number; unpaid: number; overLimits: string[]; affectsOrders: boolean };
         result: { accepted: string[]; skipped: { title: string; reasons: string[] }[]; affectsOrders: boolean } | null;
         heatsUrl: string | null;
         /** Null when there's no entry form */
@@ -70,6 +71,7 @@
 
     async function acceptEvery() {
         const warnings = [
+            acceptAll.unpaid > 0 ? `${plural(acceptAll.unpaid, "entry hasn't", "entries haven't")} been paid in full.` : "",
             ...acceptAll.overLimits.map((limit) => `You'll have ${limit}.`),
             acceptAll.affectsOrders ? "Your heats and SERC orders won't be updated for them." : "",
         ];
