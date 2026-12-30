@@ -14,6 +14,14 @@ class DateQuestion extends QuestionType
         return $text === '' ? null : $text;
     }
 
+    /** 5/6/2026 is the 5th of June, as it's written in the UK */
+    public function fromText(EntryFormQuestion $question, string $text): mixed
+    {
+        return preg_match('~\A(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\z~', $text, $parts)
+            ? sprintf('%s-%02d-%02d', $parts[3], $parts[2], $parts[1])
+            : $text;
+    }
+
     public function problem(EntryFormQuestion $question, mixed $answer): ?string
     {
         return $answer !== null && !$this->date($answer) ? 'Enter a date.' : parent::problem($question, $answer);

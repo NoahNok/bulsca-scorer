@@ -78,6 +78,7 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
             Route::prefix('/{entry}')->group(function () {
                 Route::get('', [MyEntriesController::class, 'show'])->name('show');
                 Route::put('', [MyEntriesController::class, 'update'])->name('update');
+                Route::post('/read-list', [MyEntriesController::class, 'readList'])->name('read_list')->middleware('throttle:60,1');
                 Route::post('/send', [MyEntriesController::class, 'send'])->name('send')->middleware('throttle:20,10');
                 Route::post('/withdraw', [MyEntriesController::class, 'withdraw'])->name('withdraw');
                 Route::post('/revert', [MyEntriesController::class, 'revert'])->name('revert');

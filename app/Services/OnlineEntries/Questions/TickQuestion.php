@@ -11,6 +11,15 @@ class TickQuestion extends QuestionType
         return in_array($answer, [true, 1, '1', 'true'], true) ?: null;
     }
 
+    public function fromText(EntryFormQuestion $question, string $text): mixed
+    {
+        return match (true) {
+            in_array(mb_strtolower($text), ['yes', 'y', 'true', '1', 'x', '✓', '✔'], true) => true,
+            in_array(mb_strtolower($text), ['no', 'n', 'false', '0', '-'], true) => false,
+            default => null,
+        };
+    }
+
     public function problem(EntryFormQuestion $question, mixed $answer): ?string
     {
         return $answer === null && $question->required ? 'Tick this to send your entry.' : null;

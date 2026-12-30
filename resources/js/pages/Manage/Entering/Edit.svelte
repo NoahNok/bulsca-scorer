@@ -7,10 +7,11 @@
     import { confirm } from "@/lib/confirm";
     import { shortDate } from "@/lib/dates";
     import { money } from "@/lib/money";
-    import { toastError } from "@/lib/toast.svelte";
+    import { toastError, toastSuccess } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
     import EntryItemFields from "@/manage/entries/EntryItemFields.svelte";
+    import EntryListDialog from "@/manage/entries/EntryListDialog.svelte";
     import EntryItemList from "@/manage/entries/EntryItemList.svelte";
     import { editable, KIND_LABEL, newItem } from "@/manage/entries/items";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
@@ -162,6 +163,15 @@
         items.push(added);
         await tick();
         document.getElementById(`${added.id}-name`)?.focus();
+    }
+
+    let listDialog = $state<EntryListDialog>()!;
+
+    /** Into the draft, which saves as if it had been typed */
+    function useList(found: EntryItem[]) {
+        items = editable(found);
+        errors = {};
+        toastSuccess("List added", "Check it, then send your entry.");
     }
 
     async function showErrors(found: Record<string, string>) {
@@ -330,6 +340,12 @@
 
     {#if entry.canEdit && editing}
         <form class="mt-8" onsubmit={submit} novalidate>
+            {#if !preview}
+                <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <button type="button" class="v2-btn v2-btn-sm" onclick={() => listDialog.open()}>Paste a list or CSV</button>
+                    <span class="text-sm text-v2-muted">Quicker if you have everyone in a spreadsheet.</span>
+                </div>
+            {/if}
             <div class="flex flex-col gap-4">
                 {#each items as item, i (item.id)}
                     <EntryItemFields
@@ -454,3 +470,7 @@
         </div>
     {/if}
 </div>
+
+{#if entry.canEdit && !preview}
+    <EntryListDialog bind:this={listDialog} entry={entry.id} {form} {items} onuse={useList} />
+{/if}
