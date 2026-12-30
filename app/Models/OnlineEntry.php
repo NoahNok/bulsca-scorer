@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\OnlineEntries\EntryContent;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,9 +17,9 @@ class OnlineEntry extends Model
     /** draft has never been sent. A change to one that has leaves the status alone until it's sent again */
     public const STATUSES = ['draft', 'sent', 'sent_back', 'accepted', 'declined', 'withdrawn'];
 
-    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note'];
+    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at'];
 
-    protected $casts = ['draft' => 'array'];
+    protected $casts = ['draft' => 'array', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'names_removed_at' => 'datetime'];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -31,13 +32,19 @@ class OnlineEntry extends Model
     public function accounts()
     {
         return $this->belongsToMany(User::class, 'online_entry_accounts', 'online_entry', 'user')
-            ->withPivot('role')
+            ->withPivot('role', 'reminders')
             ->withTimestamps();
     }
 
     public function revisions()
     {
         return $this->hasMany(OnlineEntryRevision::class, 'online_entry');
+    }
+
+    /** The reminder emails that have gone out about it */
+    public function reminders()
+    {
+        return $this->hasMany(OnlineEntryReminder::class, 'online_entry');
     }
 
     public function latestRevision()
@@ -54,12 +61,16 @@ class OnlineEntry extends Model
     /** Waiting for an Organiser: sent, or withdrawn while it's in the competition */
     public function scopeNeedsReview($query)
     {
-        return $query->where(fn ($query) => $query->where('status', 'sent')
+        return $query->whereNull('names_removed_at')->where(fn ($query) => $query->where('status', 'sent')
             ->orWhere(fn ($query) => $query->where('status', 'withdrawn')->whereNotNull('accepted_revision')));
     }
 
     public function needsReview(): bool
     {
+        if ($this->names_removed_at) {
+            return false;
+        }
+
         return $this->status === 'sent' || ($this->status === 'withdrawn' && $this->accepted_revision !== null);
     }
 
@@ -79,13 +90,31 @@ class OnlineEntry extends Model
     /** Until the form closes, or after that if an Organiser sent it back */
     public function canEdit(): bool
     {
-        if ($this->status === 'declined') {
+        if ($this->status === 'declined' || $this->names_removed_at) {
             return false;
         }
 
         $form = $this->getCompetition->entryForm;
 
         return $form?->isOpen() || ($this->status === 'sent_back' && $form?->status() === 'closed');
+    }
+
+    /** Once the competition is over and its form isn't open, as nothing can be done with it after. A draft that was never sent is deleted instead */
+    public function canRemoveNames(): bool
+    {
+        $comp = $this->getCompetition;
+
+        return $this->status !== 'draft' && !$this->names_removed_at && $comp->isOver() && !$comp->entryForm?->isOpen();
+    }
+
+    /** Takes the competitors' names out of every version of it. The competition's own Entities aren't touched */
+    public function removeNames(): void
+    {
+        $this->revisions->each(fn ($revision) => $revision->update(['content' => EntryContent::withoutNames($revision->content)]));
+        $this->draft = EntryContent::withoutNames($this->draft);
+        $this->note = null; // it can name people too
+        $this->names_removed_at = now();
+        $this->save();
     }
 
     public function canWithdraw(): bool

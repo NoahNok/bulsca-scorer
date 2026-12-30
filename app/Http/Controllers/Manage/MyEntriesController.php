@@ -10,6 +10,7 @@ use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\User;
 use App\Services\OnlineEntries\EntryContent;
+use App\Services\OnlineEntries\EntryReminders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -106,10 +107,13 @@ class MyEntriesController extends Controller
                 'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
+                'namesRemoved' => $entry->names_removed_at !== null,
+                'canRemoveNames' => $entry->canRemoveNames(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
             ],
             'items' => $entry->draft,
+            'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
             'preview' => false,
         ]);
     }
@@ -139,6 +143,7 @@ class MyEntriesController extends Controller
         DB::transaction(function () use ($request, $entry) {
             $entry = $this->lockForEditing($entry);
             $entry->draft = $this->content($entry)->clean($request->input('items'));
+            $entry->unsent_since = $entry->hasUnsentChanges() ? ($entry->unsent_since ?? now()) : null;
             $entry->save();
         });
 
@@ -172,6 +177,7 @@ class MyEntriesController extends Controller
 
             $entry->revisions()->create(['user' => $request->user()->id, 'content' => $items]);
             $entry->status = 'sent';
+            $entry->unsent_since = null;
             $entry->note = null;
             $entry->save();
 
@@ -214,10 +220,25 @@ class MyEntriesController extends Controller
             $standing = $entry->standingRevision() ?? abort(404);
 
             $entry->draft = $standing->content;
+            $entry->unsent_since = null;
             $entry->save();
         });
 
         return back()->with('success', 'Changes discarded');
+    }
+
+    /** Takes competitors' names out of one that's over, so they aren't kept for longer than they're needed */
+    public function removeNames(Request $request, OnlineEntry $entry): RedirectResponse
+    {
+        $this->authorizeEntry($request, $entry);
+
+        DB::transaction(function () use ($entry) {
+            $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
+            abort_unless($entry->canRemoveNames(), 403);
+            $entry->removeNames();
+        });
+
+        return back()->with('success', 'Names removed');
     }
 
     /** Only a draft that's never been sent: anything else is withdrawn, so the Organisers still know of it */

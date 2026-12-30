@@ -8,8 +8,8 @@
     </p>
     <ul>
         <li><strong>Accounts, sign-in records and logs:</strong> we're the controller.</li>
-        <li><strong>Competitor and team data</strong> uploaded by an organiser: the organiser is the controller, and we
-            process it on their behalf under our <a class="v2-link-inline" href="{{ route('legal.terms') }}">Terms of
+        <li><strong>Competitor and team data</strong> uploaded by an organiser, or sent to one in an online entry: the
+            organiser is the controller, and we process it on their behalf under our <a class="v2-link-inline" href="{{ route('legal.terms') }}">Terms of
                 Service</a>. Questions about why you were entered, or about your results, are best sent to the
             organiser first. You can always contact us too.</li>
     </ul>
@@ -22,6 +22,14 @@
             is shown to other officials and anyone with its link can see it.</li>
         <li><strong>Accounts made for you:</strong> an organiser can create an official's account with just a name and
             email address. We email you when this happens.</li>
+        <li><strong>Online entries:</strong> if you enter a competition through its entry form, we hold what you fill in
+            (the names of clubs, teams and competitors, their leagues and seed times), each version you send, when you
+            sent it, and the organiser's decision and any note to you (contract). Your draft saves as you go. The
+            organiser can't see it until you send it, only how many drafts there are.</li>
+        <li><strong>Emails about your entries:</strong> we email you when an entry is received, accepted, sent back or
+            declined (contract). We also remind you if you haven't sent an entry, or haven't changed one that was sent
+            back (legitimate interests). Every reminder has a link to turn them off, and we keep a record of which ones
+            we've sent. These emails never include competitors' names.</li>
         <li><strong>Signing in:</strong> one-time PINs (stored hashed, valid for 2 minutes), sessions, and a record of
             each device you've signed in on (IP address, browser, device type and when it was last used), so you can
             see and sign out your devices and we can keep accounts secure (legitimate interests).</li>
@@ -32,7 +40,8 @@
             of who entered or changed what and when. We keep this to run the competition and to settle disputes after
             results are published (legitimate interests).</li>
         <li><strong>Competitors and teams:</strong> names, clubs, teams, leagues or age categories, and any other fields
-            the organiser imports, under the organiser's lawful basis.</li>
+            the organiser imports, under the organiser's lawful basis. They come from the organiser, or from whoever
+            entered you online, such as your club.</li>
         <li><strong>Legacy Digital Judge:</strong> the name you type when you join, kept in your session and on your
             device.</li>
         <li><strong>WhatIf:</strong> an email address, a hashed password and copies of competitions you edit.</li>
@@ -42,6 +51,11 @@
     <p>We don't collect dates of birth, addresses or phone numbers. If that changes, we'll update this policy before we
         start.</p>
 
+    <h3>Who sees an online entry</h3>
+    <p>Once you send one, the competition's organisers, and anyone they've given access to its entries, can see what's in
+        it, with your name and email address. It isn't public. If they accept it, the clubs, teams and competitors in it
+        become part of the competition, and are published as described below.</p>
+
     <h3>What's published</h3>
     <p>Once an organiser releases results, anyone can see them on the main, results, live and stats sites. That
         includes competitors' full names, clubs and teams, heats and draws, scores and placings, disqualification and
@@ -49,8 +63,8 @@
         name of the official who wrote them. Before release, these aren't public.</p>
 
     <h3>Children</h3>
-    <p>Competitors are often under 18. Organisers must have consent from a parent or guardian before entering them,
-        including consent to publish their name with their results. A parent, guardian or the competitor can ask the
+    <p>Competitors are often under 18. Organisers, and anyone entering them online, must have consent from a parent or
+        guardian before entering them, including consent to publish their name with their results. A parent, guardian or the competitor can ask the
         organiser, or us, to remove or anonymise their name, and for under-18s we will. Accounts are only for people
         aged 16 or over.</p>
 
@@ -75,6 +89,9 @@
         <li>Accounts: until you ask us to delete them.</li>
         <li>Device sign-in records: 12 months after they were last used, or a month after you sign the device out.</li>
         <li>When you last opened a competition: 12 months.</li>
+        <li>Online entries: kept with the competition, so you can look back at what you sent. Once the competition is over
+            you can remove the competitors' names from yours, for you and the organiser. You can delete a draft you
+            haven't sent at any time. If the competition is deleted, its online entries are too.</li>
         <li>Server logs: 14 days.</li>
         <li>Backups: the last 10 copies of the database, replaced as new ones are made.</li>
         <li>WhatIf competitions: 14 days after you last change them. WhatIf accounts with no competitions left are then

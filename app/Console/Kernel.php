@@ -19,6 +19,9 @@ class Kernel extends ConsoleKernel
         // expired logins (sessions and remember tokens)
         $schedule->command('expirable:purge', [Login::class])->daily();
 
+        // reminders about online entries. It only sends in the daytime
+        $schedule->command('entries:remind')->hourly();
+
         // old logins, log files and unused WhatIf competitions and accounts, per the privacy policy
         $schedule->command('retention:prune')->daily();
     }

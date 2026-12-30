@@ -1,9 +1,9 @@
 <!--
-    An Online entry (manage.my_entries.show): filled in and sent by whoever's entering, saving as they go, or
-    read once it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
+    An Online entry (manage.my_entries.show): filled in and sent by whoever's entering, saving as they go. Once
+    it's sent it's a summary to read, with an Edit button until it can't be changed. Also an Organiser's preview of their Entry form, which keeps nothing.
 -->
 <script lang="ts">
-    import { destroy, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
+    import { destroy, removeNames, revert, send, update, withdraw } from "@/actions/App/Http/Controllers/Manage/MyEntriesController";
     import { confirm } from "@/lib/confirm";
     import { shortDate } from "@/lib/dates";
     import { toastError } from "@/lib/toast.svelte";
@@ -24,6 +24,7 @@
         form,
         entry,
         items: saved,
+        remindersUrl,
         preview,
     }: {
         competition: { id: number; name: string; when: string; where: string; url: string };
@@ -37,10 +38,15 @@
             inCompetition: boolean;
             canEdit: boolean;
             canWithdraw: boolean;
+            /** Nothing can be done with it after that */
+            namesRemoved: boolean;
+            canRemoveNames: boolean;
             unsentChanges: boolean;
             sentAt: string | null;
         };
         items: EntryItem[];
+        /** Null in a preview */
+        remindersUrl: string | null;
         preview: boolean;
     } = $props();
 
@@ -99,6 +105,24 @@
     const saveState = $derived(failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
     const hasUnsent = $derived(entry.sentAt !== null && entry.status !== "withdrawn" && (changed || entry.unsentChanges));
 
+    // Once it's sent it's a summary, until they choose to edit it. One with something still to send opens ready to
+    const toFinish = () => entry.status === "draft" || entry.status === "sent_back" || hasUnsent;
+    let editing = $state(toFinish());
+
+    async function edit() {
+        editing = true;
+        await tick();
+        document.getElementById(`${items[0]?.id}-name`)?.focus();
+    }
+
+    /** Back to the summary, unless there's something still to send */
+    async function stopEditing() {
+        editing = toFinish();
+        if (editing) return;
+        await tick();
+        document.getElementById("summary")?.focus({ preventScroll: true });
+    }
+
     async function addItem() {
         const added = newItem(form.levels[0]);
         items.push(added);
@@ -128,8 +152,9 @@
                 onSuccess: () => {
                     savedText = sent;
                     errors = {};
-                    changed = false;
+                    changed = text !== sent; // typed while it was sending
                     confirmed = false;
+                    stopEditing();
                 },
                 onError: showErrors,
                 onFinish: () => {
@@ -151,7 +176,20 @@
             confirmLabel: "Withdraw",
             confirmVariant: "danger",
         });
-        if (ok) router.post(withdraw(entry.id));
+        if (ok) router.post(withdraw(entry.id), {}, { onSuccess: stopEditing });
+    }
+
+    async function removeAllNames() {
+        const ok = await confirm({
+            title: "Remove competitors' names?",
+            description:
+                (entry.status === "sent" ? "The Organiser hasn't reviewed what you last sent, and won't be able to after this. " : "") +
+                "They're taken out of this entry for you and the Organiser. The competition's results don't change. It can't be undone.",
+            confirmLabel: "Remove names",
+            confirmVariant: "danger",
+        });
+        // the page has its own copy of the items, so start it again with the names gone
+        if (ok) router.post(removeNames(entry.id), {}, { onSuccess: () => (items = editable(saved)) });
     }
 
     async function discard() {
@@ -173,6 +211,8 @@
                     savedText = JSON.stringify(items);
                     errors = {};
                     changed = false;
+                    confirmed = false;
+                    stopEditing();
                 },
                 onFinish: () => (sending = false),
             },
@@ -207,13 +247,16 @@
     <p class="mt-2 text-v2-muted">
         {shortDate(competition.when)} · {competition.where}
         {#if !preview}· <a href={competition.url} class="v2-link-inline">About entering</a>{/if}
+        {#if remindersUrl}· <a href={remindersUrl} class="v2-link-inline">Reminder emails</a>{/if}
     </p>
 
     <div class="mt-5 flex flex-col gap-3">
         {#if preview}
             <Alert tone="info" title="Preview">This is what people fill in. Nothing you type here is kept.</Alert>
         {:else}
-            {#if entry.status === "sent_back"}
+            {#if entry.namesRemoved}
+                <Alert tone="info" title="Names removed">You've removed the competitors' names, so this entry can't be changed or reviewed any more.</Alert>
+            {:else if entry.status === "sent_back"}
                 <Alert tone="warning" title="The Organiser asked for changes">{entry.note ?? "Change your entry, then send it again."}</Alert>
             {:else if entry.status === "sent"}
                 <Alert tone="success" title="Sent {entry.sentAt}">
@@ -232,13 +275,13 @@
             {#if hasUnsent && entry.canEdit}
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
             {/if}
-            {#if !entry.canEdit && entry.status !== "declined"}
+            {#if !entry.canEdit && !entry.namesRemoved && entry.status !== "declined"}
                 <Alert tone="info">Entries aren't open, so this can't be changed. Contact the Organiser about changes.</Alert>
             {/if}
         {/if}
     </div>
 
-    {#if entry.canEdit}
+    {#if entry.canEdit && editing}
         <form class="mt-8" onsubmit={submit} novalidate>
             <div class="flex flex-col gap-4">
                 {#each items as item, i (item.id)}
@@ -268,13 +311,23 @@
 
                 <div class="mt-6 flex flex-wrap items-center gap-4">
                     <button type="submit" class="v2-btn v2-btn-primary" disabled={preview || sending}>{entry.sentAt ? "Send again" : "Send entry"}</button>
+                    {#if !toFinish()}<button type="button" class="v2-btn" disabled={sending} onclick={() => { errors = {}; confirmed = false; stopEditing(); }}>Cancel</button>{/if}
                     <span class="text-sm font-semibold text-v2-muted" role="status">{saveState}</span>
                 </div>
                 {#if form.closes && form.status === "open"}<p class="mt-3 text-sm text-v2-muted">You can change it until {form.closes} (UK time).</p>{/if}
             </div>
         </form>
     {:else}
-        <div class="mt-8"><EntryItemList {items} {form} /></div>
+        <section class="mt-8" aria-labelledby="summary">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 id="summary" tabindex="-1" class="text-lg font-extrabold uppercase outline-none">Your entry</h2>
+                {#if entry.canEdit}<button type="button" class="v2-btn v2-btn-sm" onclick={edit}>Edit entry</button>{/if}
+            </div>
+            <EntryItemList {items} {form} />
+            {#if entry.canEdit && form.closes && form.status === "open"}
+                <p class="mt-3 text-sm text-v2-muted">You can edit it and send it again until {form.closes} (UK time).</p>
+            {/if}
+        </section>
     {/if}
 
     {#if !preview}
@@ -284,6 +337,9 @@
             {/if}
             {#if entry.canWithdraw}
                 <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={withdrawEntry}>Withdraw entry</button>
+            {/if}
+            {#if entry.canRemoveNames}
+                <button type="button" class="v2-btn v2-btn-sm" onclick={removeAllNames}>Remove competitors' names</button>
             {/if}
             {#if entry.status === "draft"}
                 <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={deleteDraft}>Delete draft</button>

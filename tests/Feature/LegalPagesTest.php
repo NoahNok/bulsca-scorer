@@ -56,6 +56,12 @@ class LegalPagesTest extends TestCase
         }
     }
 
+    public function test_policies_cover_entering_online(): void
+    {
+        $this->get(route('legal.terms'))->assertSee('Entering a competition online')->assertSee('a parent or guardian has agreed');
+        $this->get(route('legal.privacy'))->assertSee('Online entries:')->assertSee('Every reminder has a link to turn them off');
+    }
+
     public function test_policy_urls_arent_taken_by_the_organisation_pages(): void
     {
         $this->assertSame(url('/terms'), route('legal.terms'));

@@ -21,6 +21,7 @@
         "Manage/Auth/InviteNewAccount": "You're on the team.",
         "Manage/Auth/InviteExistingAccount": "You're on the team.",
         "Manage/Auth/ForgotPassword": "Happens to the best of us.",
+        "Manage/Auth/EntryReminders": "Swim at your own pace.",
         "Manage/Auth/ResetPassword": "Fresh start.",
     };
 

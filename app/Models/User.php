@@ -50,6 +50,7 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'judge_only' => 'boolean',
+        'entry_reminders' => 'boolean',
     ];
 
     protected static function booted(): void

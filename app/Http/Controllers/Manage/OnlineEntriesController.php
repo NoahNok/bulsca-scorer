@@ -40,7 +40,7 @@ class OnlineEntriesController extends Controller
         $rows = $entries->map(function (OnlineEntry $entry) use ($comp, &$growth, &$ready, &$affectsOrders) {
             $reasons = [];
 
-            if ($entry->status === 'sent') {
+            if ($entry->status === 'sent' && $entry->needsReview()) {
                 $review = new EntryReview($entry, $comp);
                 $reasons = $review->reasonsToSkip();
 
@@ -60,6 +60,7 @@ class OnlineEntriesController extends Controller
                 'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
                 'status' => $entry->status,
                 'needsReview' => $entry->needsReview(),
+                'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
                 'reasons' => $reasons,
                 'url' => route('manage.competitions.online_entries.show', [$comp, $entry]),
@@ -98,6 +99,7 @@ class OnlineEntriesController extends Controller
                 'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
                 'note' => $entry->note,
                 'needsReview' => $needsReview,
+                'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
                 'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
             ],
@@ -130,7 +132,7 @@ class OnlineEntriesController extends Controller
                 $comp = Competition::lockForUpdate()->findOrFail($comp->id);
                 $entry = OnlineEntry::lockForUpdate()->find($id);
 
-                if ($entry?->status !== 'sent') {
+                if ($entry?->status !== 'sent' || !$entry->needsReview()) {
                     return;
                 }
 
@@ -160,7 +162,7 @@ class OnlineEntriesController extends Controller
             // a declined or accepted one too, so a decision can be undone or a mistake put right
             $this->refuseUnless(in_array($entry->status, ['sent', 'accepted', 'declined']));
 
-            $entry->update(['status' => 'sent_back', 'note' => $note]);
+            $entry->update(['status' => 'sent_back', 'note' => $note, 'sent_back_at' => now()]);
             $this->record($entry, 'ONLINE_ENTRY_SENT_BACK', 'Sent back an online entry', 'sent_back');
         });
 
@@ -203,6 +205,8 @@ class OnlineEntriesController extends Controller
             Competition::lockForUpdate()->findOrFail($comp->id);
             $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
             abort_if($entry->status === 'draft', 404);
+            // over, and its Entrant has taken the names out: there's nothing left to decide on
+            $this->refuseUnless($entry->names_removed_at === null);
 
             $this->refuseUnless($entry->latestRevision?->id === $request->integer('revision') && $entry->status === $request->input('status'));
 

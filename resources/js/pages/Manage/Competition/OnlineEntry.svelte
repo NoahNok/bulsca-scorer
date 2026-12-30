@@ -38,6 +38,8 @@
             sent: string | null;
             note: string | null;
             needsReview: boolean;
+            /** By whoever sent it, once the competition was over. Nothing can be decided after that */
+            namesRemoved: boolean;
             inCompetition: boolean;
             accounts: { id: number; name: string; email: string }[];
         };
@@ -158,21 +160,25 @@
         <section aria-labelledby="oe-actions">
             <h3 id="oe-actions" class={heading}>Decide</h3>
             <div class="flex flex-col gap-2">
-                {#if entry.needsReview}
-                    <button type="button" class="v2-btn v2-btn-primary" disabled={processing} onclick={() => post(accept({ comp: competition.id, entry: entry.id }).url, { answers: $state.snapshot(answers) })}>
-                        {withdrawal ? "Remove from competition" : change ? "Accept changes" : "Accept"}
-                    </button>
+                {#if entry.namesRemoved}
+                    <p class="text-[0.9375rem]/[1.6] text-v2-muted">The competition is over and they've removed the names from this entry. There's nothing to do.</p>
+                {:else}
+                    {#if entry.needsReview}
+                        <button type="button" class="v2-btn v2-btn-primary" disabled={processing} onclick={() => post(accept({ comp: competition.id, entry: entry.id }).url, { answers: $state.snapshot(answers) })}>
+                            {withdrawal ? "Remove from competition" : change ? "Accept changes" : "Accept"}
+                        </button>
+                    {/if}
+                    {#if ["sent", "accepted", "declined"].includes(entry.status)}
+                        <button type="button" class="v2-btn" disabled={processing} onclick={() => open("send_back")}>Send back…</button>
+                    {/if}
+                    {#if entry.status === "sent"}
+                        <button type="button" class="v2-btn v2-btn-ghost text-v2-danger-text" disabled={processing} onclick={() => open("decline")}>
+                            {change ? "Decline changes…" : "Decline…"}
+                        </button>
+                    {/if}
+                    {#if entry.status === "sent_back"}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Waiting for them to change it and send it again.</p>{/if}
+                    {#if entry.status === "withdrawn" && !withdrawal}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Withdrawn. There's nothing to do.</p>{/if}
                 {/if}
-                {#if ["sent", "accepted", "declined"].includes(entry.status)}
-                    <button type="button" class="v2-btn" disabled={processing} onclick={() => open("send_back")}>Send back…</button>
-                {/if}
-                {#if entry.status === "sent"}
-                    <button type="button" class="v2-btn v2-btn-ghost text-v2-danger-text" disabled={processing} onclick={() => open("decline")}>
-                        {change ? "Decline changes…" : "Decline…"}
-                    </button>
-                {/if}
-                {#if entry.status === "sent_back"}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Waiting for them to change it and send it again.</p>{/if}
-                {#if entry.status === "withdrawn" && !withdrawal}<p class="text-[0.9375rem]/[1.6] text-v2-muted">Withdrawn. There's nothing to do.</p>{/if}
             </div>
         </section>
         {#if entry.note}
