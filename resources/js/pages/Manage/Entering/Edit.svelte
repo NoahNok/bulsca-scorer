@@ -31,8 +31,10 @@
         entry: {
             id: string;
             status: OnlineEntryStatus;
-            /** From the Organiser, while it's sent back */
+            /** From the Organiser, with their last decision */
             note: string | null;
+            /** An earlier version is accepted, and stands until a change to it is */
+            inCompetition: boolean;
             canEdit: boolean;
             canWithdraw: boolean;
             unsentChanges: boolean;
@@ -214,11 +216,18 @@
             {#if entry.status === "sent_back"}
                 <Alert tone="warning" title="The Organiser asked for changes">{entry.note ?? "Change your entry, then send it again."}</Alert>
             {:else if entry.status === "sent"}
-                <Alert tone="success" title="Sent {entry.sentAt}">You're not in the competition until the Organiser accepts it.</Alert>
+                <Alert tone="success" title="Sent {entry.sentAt}">
+                    {entry.inCompetition
+                        ? "What the Organiser accepted before stands until they accept this."
+                        : "You're not in the competition until the Organiser accepts it."}
+                </Alert>
+            {:else if entry.status === "accepted"}
+                <Alert tone="success" title="Accepted">You're in the competition.</Alert>
+                {#if entry.note}<Alert tone="warning" title="Your last changes were declined">{entry.note}</Alert>{/if}
             {:else if entry.status === "declined"}
-                <Alert tone="danger" title="Declined">Contact the Organiser if you have questions.</Alert>
+                <Alert tone="danger" title="Declined">{entry.note ?? "Contact the Organiser if you have questions."}</Alert>
             {:else if entry.status === "withdrawn"}
-                <Alert tone="info" title="Withdrawn">{entry.canEdit ? "You can send it again until entries close." : ""}</Alert>
+                <Alert tone="info" title="Withdrawn">{entry.inCompetition ? "The Organiser still has to take it out of the competition. " : ""}{entry.canEdit ? "You can send it again until entries close." : ""}</Alert>
             {/if}
             {#if hasUnsent && entry.canEdit}
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>

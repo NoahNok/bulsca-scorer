@@ -69,6 +69,11 @@ class CompetitionEntriesController extends Controller
                 ]),
             'teams' => $comp->getCompetitionTeams()->whereNull('club')->orderBy('team')->with($teamRelations)->get()->map($team),
             'competitors' => $comp->getCompetitors()->whereNull('team')->orderBy('name')->with('leagues', 'getSeeds')->get()->map($entry),
+            // Null until people can enter online
+            'onlineEntries' => $comp->entryForm ? [
+                'url' => route('manage.competitions.online_entries', $comp),
+                'waiting' => $comp->onlineEntries()->needsReview()->count(),
+            ] : null,
             // Null for those who can't set it up
             'entryForm' => Gate::allows('access', [$comp, 'admin']) ? [
                 'url' => route('manage.competitions.entry_form', $comp),
@@ -87,11 +92,7 @@ class CompetitionEntriesController extends Controller
     public function storeClub(Competition $comp, SaveEntryRequest $request)
     {
         $entries = new CompetitionEntries($comp);
-
-        DB::transaction(function () use ($comp, $request, $entries) {
-            $club = Club::create(['competition' => $comp->id, 'name' => $request->validated('name')]);
-            $entries->created($club);
-        });
+        DB::transaction(fn () => $entries->create('club', ['name' => $request->validated('name')]));
         $entries->changed();
 
         return back()->with('success', 'Club added');
@@ -99,23 +100,18 @@ class CompetitionEntriesController extends Controller
 
     public function updateClub(Competition $comp, Club $club, SaveEntryRequest $request)
     {
-        $club->update(['name' => $request->validated('name')]);
-        (new CompetitionEntries($comp))->changed();
+        $entries = new CompetitionEntries($comp);
+        DB::transaction(fn () => $entries->update($club, ['name' => $request->validated('name')]));
+        $entries->changed();
 
         return back()->with('success', 'Club saved');
     }
 
     public function destroyClub(Competition $comp, Club $club)
     {
-        // One by one, so each entry's results go with it
-        DB::transaction(function () use ($club) {
-            foreach ($club->getTeams as $team) {
-                $team->getCompetitors->each->delete();
-                $team->delete();
-            }
-            $club->delete();
-        });
-        (new CompetitionEntries($comp))->changed();
+        $entries = new CompetitionEntries($comp);
+        DB::transaction(fn () => $entries->delete($club));
+        $entries->changed();
 
         return back()->with('success', 'Club removed');
     }
@@ -123,12 +119,7 @@ class CompetitionEntriesController extends Controller
     public function storeTeam(Competition $comp, SaveEntryRequest $request)
     {
         $entries = new CompetitionEntries($comp);
-
-        DB::transaction(function () use ($comp, $request, $entries) {
-            $team = CompetitionTeam::create(['competition' => $comp->id] + $this->teamAttributes($request));
-            $this->saveEntry($entries, $team, $request);
-            $entries->created($team);
-        });
+        DB::transaction(fn () => $entries->create('team', $this->teamAttributes($request), ...$this->leaguesAndSeeds($request)));
         $entries->changed();
 
         return back()->with('success', 'Team added');
@@ -137,11 +128,7 @@ class CompetitionEntriesController extends Controller
     public function updateTeam(Competition $comp, CompetitionTeam $team, SaveEntryRequest $request)
     {
         $entries = new CompetitionEntries($comp);
-
-        DB::transaction(function () use ($team, $request, $entries) {
-            $team->update($this->teamAttributes($request));
-            $this->saveEntry($entries, $team, $request);
-        });
+        DB::transaction(fn () => $entries->update($team, $this->teamAttributes($request), ...$this->leaguesAndSeeds($request)));
         $entries->changed();
 
         return back()->with('success', 'Team saved');
@@ -149,11 +136,9 @@ class CompetitionEntriesController extends Controller
 
     public function destroyTeam(Competition $comp, CompetitionTeam $team)
     {
-        DB::transaction(function () use ($team) {
-            $team->getCompetitors->each->delete();
-            $team->delete();
-        });
-        (new CompetitionEntries($comp))->changed();
+        $entries = new CompetitionEntries($comp);
+        DB::transaction(fn () => $entries->delete($team));
+        $entries->changed();
 
         return back()->with('success', 'Team removed');
     }
@@ -161,12 +146,7 @@ class CompetitionEntriesController extends Controller
     public function storeCompetitor(Competition $comp, SaveEntryRequest $request)
     {
         $entries = new CompetitionEntries($comp);
-
-        DB::transaction(function () use ($comp, $request, $entries) {
-            $competitor = Competitor::create(['competition' => $comp->id] + $this->competitorAttributes($request));
-            $this->saveEntry($entries, $competitor, $request);
-            $entries->created($competitor);
-        });
+        DB::transaction(fn () => $entries->create('competitor', $this->competitorAttributes($request), ...$this->leaguesAndSeeds($request)));
         $entries->changed();
 
         return back()->with('success', 'Competitor added');
@@ -175,11 +155,7 @@ class CompetitionEntriesController extends Controller
     public function updateCompetitor(Competition $comp, Competitor $competitor, SaveEntryRequest $request)
     {
         $entries = new CompetitionEntries($comp);
-
-        DB::transaction(function () use ($competitor, $request, $entries) {
-            $competitor->update($this->competitorAttributes($request));
-            $this->saveEntry($entries, $competitor, $request);
-        });
+        DB::transaction(fn () => $entries->update($competitor, $this->competitorAttributes($request), ...$this->leaguesAndSeeds($request)));
         $entries->changed();
 
         return back()->with('success', 'Competitor saved');
@@ -187,8 +163,9 @@ class CompetitionEntriesController extends Controller
 
     public function destroyCompetitor(Competition $comp, Competitor $competitor)
     {
-        $competitor->delete();
-        (new CompetitionEntries($comp))->changed();
+        $entries = new CompetitionEntries($comp);
+        DB::transaction(fn () => $entries->delete($competitor));
+        $entries->changed();
 
         return back()->with('success', 'Competitor removed');
     }
@@ -204,11 +181,10 @@ class CompetitionEntriesController extends Controller
     }
 
     /**
-     * A team's or competitor's leagues and seed times.
+     * A team's or competitor's leagues and seed times, as CompetitionEntries takes them.
      */
-    private function saveEntry(CompetitionEntries $entries, Entity $entity, SaveEntryRequest $request): void
+    private function leaguesAndSeeds(SaveEntryRequest $request): array
     {
-        $entity->leagues()->sync($request->validated('leagues') ?? []);
-        $entries->saveSeeds($entity, $request->validated('seeds') ?? []);
+        return [$request->validated('leagues') ?? [], $request->validated('seeds') ?? []];
     }
 }

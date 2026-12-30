@@ -16,7 +16,7 @@ class OnlineEntry extends Model
     /** draft has never been sent. A change to one that has leaves the status alone until it's sent again */
     public const STATUSES = ['draft', 'sent', 'sent_back', 'accepted', 'declined', 'withdrawn'];
 
-    protected $fillable = ['competition', 'status', 'draft'];
+    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note'];
 
     protected $casts = ['draft' => 'array'];
 
@@ -45,6 +45,32 @@ class OnlineEntry extends Model
         return $this->hasOne(OnlineEntryRevision::class, 'online_entry')->latestOfMany();
     }
 
+    /** What's in the competition now, if any of it is. A later version waits for review while this one stands */
+    public function acceptedRevision()
+    {
+        return $this->belongsTo(OnlineEntryRevision::class, 'accepted_revision');
+    }
+
+    /** Waiting for an Organiser: sent, or withdrawn while it's in the competition */
+    public function scopeNeedsReview($query)
+    {
+        return $query->where(fn ($query) => $query->where('status', 'sent')
+            ->orWhere(fn ($query) => $query->where('status', 'withdrawn')->whereNotNull('accepted_revision')));
+    }
+
+    public function needsReview(): bool
+    {
+        return $this->status === 'sent' || ($this->status === 'withdrawn' && $this->accepted_revision !== null);
+    }
+
+    /** What to call it on a list: its club, or its first teams or competitors */
+    public function title(): string
+    {
+        $names = collect($this->latestRevision->content ?? [])->pluck('name');
+
+        return $names->take(2)->join(', ') . ($names->count() > 2 ? ' and ' . ($names->count() - 2) . ' more' : '');
+    }
+
     public function belongsToUser(?User $user): bool
     {
         return $user !== null && $this->accounts()->whereKey($user->id)->exists();
@@ -67,10 +93,16 @@ class OnlineEntry extends Model
         return in_array($this->status, ['sent', 'sent_back', 'accepted']) && $this->canEdit();
     }
 
+    /** What an Organiser has, or decided on. An accepted entry whose later change was declined goes back to before it */
+    public function standingRevision(): ?OnlineEntryRevision
+    {
+        return $this->status === 'accepted' ? $this->acceptedRevision : $this->latestRevision;
+    }
+
     /** Sent before, and changed since */
     public function hasUnsentChanges(): bool
     {
-        $sent = $this->latestRevision;
+        $sent = $this->standingRevision();
 
         return $sent !== null && json_encode($sent->content) !== json_encode($this->draft);
     }

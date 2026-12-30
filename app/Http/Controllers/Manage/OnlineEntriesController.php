@@ -1,0 +1,261 @@
+<?php
+
+namespace App\Http\Controllers\Manage;
+
+use App\Helpers\CompetitionHeader;
+use App\Http\Controllers\Controller;
+use App\Mail\OnlineEntryDecisionMail;
+use App\Models\Competition;
+use App\Models\EntryForm;
+use App\Models\OnlineEntry;
+use App\Services\CompetitionEntries;
+use App\Services\OnlineEntries\EntryReview;
+use Closure;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Reviewing a competition's Online entries (Svelte, in CompetitionLayout), under Entries & Leagues with the
+ * same access. Drafts are the Entrant's own: they're only counted here, until they're sent.
+ */
+class OnlineEntriesController extends Controller
+{
+    public function index(Competition $comp): Response
+    {
+        $entries = $comp->onlineEntries()->where('status', '!=', 'draft')->with('latestRevision', 'acceptedRevision', 'accounts')->get()
+            ->sortBy(fn (OnlineEntry $entry) => $entry->latestRevision?->created_at)
+            ->values();
+
+        // What Accept all would do
+        $growth = ['club' => 0, 'team' => 0, 'competitor' => 0];
+        $ready = 0;
+        $affectsOrders = false;
+
+        $rows = $entries->map(function (OnlineEntry $entry) use ($comp, &$growth, &$ready, &$affectsOrders) {
+            $reasons = [];
+
+            if ($entry->status === 'sent') {
+                $review = new EntryReview($entry, $comp);
+                $reasons = $review->reasonsToSkip();
+
+                if ($reasons === []) {
+                    $ready++;
+                    $affectsOrders = $affectsOrders || $review->affectsOrders();
+                    foreach ($review->growth() as $kind => $count) {
+                        $growth[$kind] += $count;
+                    }
+                }
+            }
+
+            return [
+                'id' => $entry->id,
+                'title' => $entry->title(),
+                'from' => $entry->accounts->pluck('name')->join(', '),
+                'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
+                'status' => $entry->status,
+                'needsReview' => $entry->needsReview(),
+                'inCompetition' => $entry->accepted_revision !== null,
+                'reasons' => $reasons,
+                'url' => route('manage.competitions.online_entries.show', [$comp, $entry]),
+            ];
+        });
+
+        return Inertia::render('Manage/Competition/OnlineEntries', [
+            'competition' => CompetitionHeader::for($comp),
+            'entries' => $rows,
+            'drafts' => $comp->onlineEntries()->where('status', 'draft')->count(),
+            'acceptAll' => [
+                'ready' => $ready,
+                'overLimits' => EntryReview::overLimits($comp, $growth),
+                'affectsOrders' => $affectsOrders,
+            ],
+            // What the last Accept all did
+            'result' => session('acceptedAll'),
+            'heatsUrl' => $this->heatsUrl($comp),
+        ]);
+    }
+
+    public function show(Competition $comp, OnlineEntry $entry): Response
+    {
+        abort_if($entry->status === 'draft', 404);
+
+        $review = new EntryReview($entry, $comp);
+        $needsReview = $entry->needsReview();
+
+        return Inertia::render('Manage/Competition/OnlineEntry', [
+            'competition' => CompetitionHeader::for($comp),
+            'entry' => [
+                'id' => $entry->id,
+                'title' => $entry->title(),
+                'status' => $entry->status,
+                'revision' => $entry->latestRevision?->id,
+                'sent' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
+                'note' => $entry->note,
+                'needsReview' => $needsReview,
+                'inCompetition' => $entry->accepted_revision !== null,
+                'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
+            ],
+            'items' => $review->items(),
+            'questions' => $needsReview ? $review->questions() : [],
+            'notices' => $needsReview ? $review->notices() : [],
+            'overLimits' => $needsReview ? EntryReview::overLimits($comp, $review->growth()) : [],
+            'affectsOrders' => $needsReview && $review->affectsOrders(),
+            'heatsUrl' => $this->heatsUrl($comp),
+        ]);
+    }
+
+    public function accept(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $answers = $request->input('answers');
+
+        $removed = $this->decide($request, $comp, $entry, fn (OnlineEntry $entry) => $this->acceptNow($entry, $comp, is_array($answers) ? $answers : []));
+
+        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', $removed ? 'Entry removed' : 'Entry accepted');
+    }
+
+    /** Every one that has nothing to decide. The rest are left as they are, with why */
+    public function acceptAll(Competition $comp): RedirectResponse
+    {
+        $result = ['accepted' => [], 'skipped' => [], 'affectsOrders' => false];
+
+        foreach ($comp->onlineEntries()->where('status', 'sent')->pluck('id') as $id) {
+            DB::transaction(function () use ($comp, $id, &$result) {
+                // each accepted one can make a duplicate of the next, so look again every time
+                $comp = Competition::lockForUpdate()->findOrFail($comp->id);
+                $entry = OnlineEntry::lockForUpdate()->find($id);
+
+                if ($entry?->status !== 'sent') {
+                    return;
+                }
+
+                $review = new EntryReview($entry, $comp);
+
+                if ($reasons = $review->reasonsToSkip()) {
+                    $result['skipped'][] = ['title' => $entry->title(), 'reasons' => $reasons];
+                    return;
+                }
+
+                $result['affectsOrders'] = $result['affectsOrders'] || $review->affectsOrders();
+                $this->acceptNow($entry, $comp, []);
+                $result['accepted'][] = $entry->title();
+            });
+        }
+
+        (new CompetitionEntries($comp))->changed();
+
+        return redirect()->route('manage.competitions.online_entries', $comp)->with('acceptedAll', $result);
+    }
+
+    public function sendBack(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $note = $request->validate(['note' => ['required', 'string', 'max:2000']], ['note.required' => 'Say what needs changing.'])['note'];
+
+        $this->decide($request, $comp, $entry, function (OnlineEntry $entry) use ($note) {
+            // a declined or accepted one too, so a decision can be undone or a mistake put right
+            $this->refuseUnless(in_array($entry->status, ['sent', 'accepted', 'declined']));
+
+            $entry->update(['status' => 'sent_back', 'note' => $note]);
+            $this->record($entry, 'ONLINE_ENTRY_SENT_BACK', 'Sent back an online entry', 'sent_back');
+        });
+
+        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry sent back');
+    }
+
+    /** Declining a change to one that's in the competition leaves it there as it was accepted */
+    public function decline(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null;
+
+        $this->decide($request, $comp, $entry, function (OnlineEntry $entry) use ($note) {
+            $this->refuseUnless($entry->status === 'sent');
+
+            if ($accepted = $entry->acceptedRevision) {
+                // unless they've already started on something else
+                if (!$entry->hasUnsentChanges()) {
+                    $entry->draft = $accepted->content;
+                }
+                $entry->fill(['status' => 'accepted', 'note' => $note])->save();
+                $this->record($entry, 'ONLINE_ENTRY_CHANGE_DECLINED', 'Declined changes to an online entry', 'change_declined');
+
+                return;
+            }
+
+            $entry->update(['status' => 'declined', 'note' => $note]);
+            $this->record($entry, 'ONLINE_ENTRY_DECLINED', 'Declined an online entry', 'declined');
+        });
+
+        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry declined');
+    }
+
+    /**
+     * Makes a decision on exactly what the Organiser was looking at: refused if it's been sent again or decided
+     * since. Locks the competition too, so two can't be accepted at once and miss each other's names.
+     */
+    private function decide(Request $request, Competition $comp, OnlineEntry $entry, Closure $decision): mixed
+    {
+        $result = DB::transaction(function () use ($request, $comp, $entry, $decision) {
+            Competition::lockForUpdate()->findOrFail($comp->id);
+            $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
+            abort_if($entry->status === 'draft', 404);
+
+            $this->refuseUnless($entry->latestRevision?->id === $request->integer('revision') && $entry->status === $request->input('status'));
+
+            return $decision($entry);
+        });
+
+        (new CompetitionEntries($comp))->changed();
+
+        return $result;
+    }
+
+    private function refuseUnless(bool $allowed): void
+    {
+        if (!$allowed) {
+            throw ValidationException::withMessages(['revision' => 'This entry has changed since you opened it. Check it again.']);
+        }
+    }
+
+    /** @return bool whether it was a withdrawal, so took the entry out */
+    private function acceptNow(OnlineEntry $entry, Competition $comp, array $answers): bool
+    {
+        $this->refuseUnless($entry->needsReview());
+        $withdrawn = $entry->status === 'withdrawn';
+
+        (new EntryReview($entry, $comp))->accept($answers);
+
+        $entry->update([
+            'status' => $withdrawn ? 'withdrawn' : 'accepted',
+            'accepted_revision' => $withdrawn ? null : $entry->latestRevision->id,
+            'note' => null,
+        ]);
+
+        $withdrawn
+            ? $this->record($entry, 'ONLINE_ENTRY_REMOVED', 'Took out a withdrawn online entry', 'removed')
+            : $this->record($entry, 'ONLINE_ENTRY_ACCEPTED', 'Accepted an online entry', 'accepted');
+
+        return $withdrawn;
+    }
+
+    /** Activity, without what's in the entry, and an email to its Entrants once it's saved */
+    private function record(OnlineEntry $entry, string $activity, string $description, string $decision): void
+    {
+        $entry->getCompetition->recordActivity($activity, $description, related: $entry->getCompetition);
+
+        DB::afterCommit(function () use ($entry, $decision) {
+            foreach ($entry->accounts as $user) {
+                Mail::to($user)->send(new OnlineEntryDecisionMail($entry, $decision));
+            }
+        });
+    }
+
+    private function heatsUrl(Competition $comp): ?string
+    {
+        return Gate::allows('access', [$comp, 'heats_and_draws']) ? route('manage.competitions.heats_and_draws', $comp) : null;
+    }
+}

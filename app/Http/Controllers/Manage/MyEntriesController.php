@@ -27,7 +27,7 @@ class MyEntriesController extends Controller
 {
     public function index(Request $request): Response
     {
-        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision')->get()
+        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision')->get()
             ->sortByDesc(fn (OnlineEntry $entry) => $entry->getCompetition->when)
             ->map(fn (OnlineEntry $entry) => [
                 'id' => $entry->id,
@@ -102,7 +102,8 @@ class MyEntriesController extends Controller
             'entry' => [
                 'id' => $entry->id,
                 'status' => $entry->status,
-                'note' => $entry->status === 'sent_back' ? $entry->note : null,
+                'note' => $entry->note,
+                'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
@@ -164,8 +165,8 @@ class MyEntriesController extends Controller
 
             $entry->draft = $items;
 
-            // already sent exactly this, from a double click
-            if ($entry->status === 'sent' && !$entry->hasUnsentChanges()) {
+            // already sent exactly this, from a double click, or accepted as it is
+            if (in_array($entry->status, ['sent', 'accepted']) && !$entry->hasUnsentChanges()) {
                 return false;
             }
 
@@ -195,6 +196,7 @@ class MyEntriesController extends Controller
             abort_unless($entry->canWithdraw(), 403);
 
             $entry->status = 'withdrawn';
+            $entry->note = null;
             $entry->save();
             $entry->getCompetition->recordActivity('ONLINE_ENTRY_WITHDRAWN', 'Withdrew an online entry', related: $entry->getCompetition);
         });
@@ -209,9 +211,9 @@ class MyEntriesController extends Controller
 
         DB::transaction(function () use ($entry) {
             $entry = $this->lockForEditing($entry);
-            abort_if($entry->latestRevision === null, 404);
+            $standing = $entry->standingRevision() ?? abort(404);
 
-            $entry->draft = $entry->latestRevision->content;
+            $entry->draft = $standing->content;
             $entry->save();
         });
 

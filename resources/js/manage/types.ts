@@ -150,6 +150,19 @@ export type EntryItem = {
     children: EntryItem[];
 };
 
+/** A club, team or competitor as an Organiser reviews it (App\Services\OnlineEntries\EntryReview) */
+export type ReviewItem = {
+    id: string;
+    kind: EntryItem["kind"];
+    name: string;
+    /** Since it was last accepted. Null if it's the same, or nothing has been accepted yet */
+    state: "added" | "changed" | "removed" | null;
+    leagues: string;
+    seeds: { event: string; seed: string }[];
+    changes: { label: string; from: string; to: string }[];
+    children: ReviewItem[];
+};
+
 /** What an Entry form asks for */
 export type EntryFormShape = {
     /** The kinds of item, from the top down */

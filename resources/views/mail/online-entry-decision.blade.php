@@ -1,0 +1,23 @@
+@php
+    [$heading, $text] = match ($decision) {
+        'accepted' => ['Your entry has been accepted', "You're in. What you sent is now part of the competition."],
+        'sent_back' => ['Your entry needs changes', "The Organiser has asked you to change something. Their note is on your entry. Change it, then send it again."],
+        'declined' => ['Your entry has been declined', "You're not in the competition. Contact the Organiser if you have questions."],
+        'change_declined' => ['Your changes were declined', "Your entry stays as it was last accepted. Contact the Organiser if you have questions."],
+        'removed' => ['Your entry has been withdrawn', "The Organiser has taken your entry out of the competition, as you asked."],
+    };
+@endphp
+<x-mail::message>
+# {{ $heading }}
+
+**{{ $competition->name }}**, {{ $competition->when->format('j F Y') }}
+
+{{ $text }}
+
+<x-mail::button :url="$url">
+    View your entry
+</x-mail::button>
+
+Thanks,<br>
+{{ config('app.name') }}
+</x-mail::message>
