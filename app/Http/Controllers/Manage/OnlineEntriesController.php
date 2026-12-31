@@ -132,6 +132,11 @@ class OnlineEntriesController extends Controller
             'overLimits' => $needsReview ? EntryReview::overLimits($comp, $review->growth()) : [],
             'affectsOrders' => $needsReview && $review->affectsOrders(),
             'heatsUrl' => $this->heatsUrl($comp),
+            // others to review, besides this one
+            'waiting' => [
+                'count' => $comp->onlineEntries()->needsReview()->whereKeyNot($entry->id)->count(),
+                'url' => ($next = $this->nextWaiting($comp, $entry)) ? route('manage.competitions.online_entries.show', [$comp, $next]) : null,
+            ],
         ]);
     }
 
@@ -174,7 +179,7 @@ class OnlineEntriesController extends Controller
 
         $removed = $this->decide($request, $comp, $entry, fn (OnlineEntry $entry) => $this->acceptNow($entry, $comp, is_array($answers) ? $answers : []));
 
-        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', $removed ? 'Entry removed' : 'Entry accepted');
+        return $this->toNext($comp, $entry, $removed ? 'Entry removed' : 'Entry accepted');
     }
 
     /** Every one that has nothing to decide. The rest are left as they are, with why */
@@ -213,6 +218,7 @@ class OnlineEntriesController extends Controller
     public function sendBack(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
     {
         $note = $request->validate(['note' => ['required', 'string', 'max:2000']], ['note.required' => 'Say what needs changing.'])['note'];
+        $reviewing = $entry->needsReview();
 
         $this->decide($request, $comp, $entry, function (OnlineEntry $entry) use ($note) {
             // a declined or accepted one too, so a decision can be undone or a mistake put right
@@ -222,7 +228,10 @@ class OnlineEntriesController extends Controller
             $this->record($entry, 'ONLINE_ENTRY_SENT_BACK', 'Sent back an online entry', 'sent_back');
         });
 
-        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry sent back');
+        // one that wasn't waiting was looked up on its own, not in a run of reviewing
+        return $reviewing
+            ? $this->toNext($comp, $entry, 'Entry sent back')
+            : redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry sent back');
     }
 
     /**
@@ -279,7 +288,26 @@ class OnlineEntriesController extends Controller
             $this->record($entry, 'ONLINE_ENTRY_DECLINED', 'Declined an online entry', 'declined');
         });
 
-        return redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry declined');
+        return $this->toNext($comp, $entry, 'Entry declined');
+    }
+
+    /** On to the next one to review, or back to the list when there are none */
+    private function toNext(Competition $comp, OnlineEntry $entry, string $done): RedirectResponse
+    {
+        $next = $this->nextWaiting($comp, $entry);
+
+        return $next
+            ? redirect()->route('manage.competitions.online_entries.show', [$comp, $next])->with('success', "$done. This is the next one")
+            : redirect()->route('manage.competitions.online_entries', $comp)->with('success', $done);
+    }
+
+    /** In the list's order, starting again from the top after the last */
+    private function nextWaiting(Competition $comp, OnlineEntry $entry): ?OnlineEntry
+    {
+        $order = fn (OnlineEntry $entry) => [$entry->latestRevision?->created_at, $entry->id];
+        $waiting = $comp->onlineEntries()->needsReview()->whereKeyNot($entry->id)->with('latestRevision')->get()->sortBy($order)->values();
+
+        return $waiting->first(fn (OnlineEntry $other) => $order($other) > $order($entry)) ?? $waiting->first();
     }
 
     /**

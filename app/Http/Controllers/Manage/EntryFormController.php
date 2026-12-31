@@ -64,7 +64,7 @@ class EntryFormController extends Controller
 
         return Inertia::render('Manage/Entering/Edit', [
             ...MyEntriesController::formProps($form, $comp),
-            'entry' => ['id' => '', 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'answersDeleted' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
+            'entry' => ['id' => '', 'reference' => EntryForm::generateCode(5), 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'answersDeleted' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
             'items' => (new EntryContent($form, $comp))->blank(),
             'answers' => [],
             'sent' => null,
@@ -82,6 +82,9 @@ class EntryFormController extends Controller
         $form->competition = $comp->id;
         $form->save();
 
-        return back()->with('success', 'Entry form saved');
+        // Add questions, on a form that hadn't been saved
+        $to = $request->input('then') === 'questions' ? redirect()->route('manage.competitions.entry_questions', $comp) : back();
+
+        return $to->with('success', 'Entry form saved');
     }
 }

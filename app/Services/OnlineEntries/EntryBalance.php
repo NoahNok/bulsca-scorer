@@ -113,6 +113,7 @@ class EntryBalance
             'toPay' => Money::format($this->toPay()),
             'paid' => $this->paid > 0 ? Money::format($this->paid) : null,
             'howToPay' => $form?->how_to_pay,
+            'reference' => $this->entry->reference,
             'payBy' => $form?->pay_by?->format('l j F Y'),
             'late' => $form?->pay_by && $form->pay_by->toDateString() < now(EntryForm::TIMEZONE)->toDateString(),
             'accepted' => $this->accepted !== null,

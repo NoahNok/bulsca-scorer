@@ -203,9 +203,10 @@ class EntryReview
     }
 
     /**
-     * What the Organiser has to decide before it can be accepted.
+     * What the Organiser has to decide before it can be accepted. `same` is the answer that it's the one already
+     * there, when there's only one it can be, and nothing else here could be it too.
      *
-     * @return array<int, array{key: string, text: string, options: array<int, array{value: string, label: string}>}>
+     * @return array<int, array{key: string, text: string, same: string|null, options: array<int, array{value: string, label: string}>}>
      */
     public function questions(): array
     {
@@ -276,6 +277,7 @@ class EntryReview
 
             $questions[] = [
                 'key' => $id,
+                'same' => $usable->count() === 1 ? (string) $usable->first()->id : null,
                 'text' => $usable->isEmpty()
                     ? "Another online entry already added a $kind called $name."
                     : "There's already a $kind called $name in the competition.",
@@ -286,7 +288,14 @@ class EntryReview
             ];
         }
 
-        return $this->questions = $questions;
+        // two of the same name can't both be the one that's there
+        $is = fn ($question) => $this->new[$question['key']]['kind'] . $question['same'];
+        $counts = collect($questions)->filter(fn ($question) => isset($question['same']))->countBy($is);
+
+        return $this->questions = array_map(
+            fn ($question) => [...$question, 'same' => isset($question['same']) && $counts[$is($question)] === 1 ? $question['same'] : null],
+            $questions,
+        );
     }
 
     /** Things to know before accepting */

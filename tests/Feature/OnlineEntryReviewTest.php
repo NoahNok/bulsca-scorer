@@ -412,6 +412,43 @@ class OnlineEntryReviewTest extends TestCase
         $this->assertSame(1, Heat::count());
     }
 
+    public function test_deciding_goes_on_to_the_next_one_waiting(): void
+    {
+        $entries = [];
+        foreach (['A club', 'B club', 'C club'] as $i => $name) {
+            $this->travel($i + 1)->minutes();
+            $entries[] = $this->send([$this->item('club', $name, [$this->item('team', 'A', more: ['leagues' => [$this->open->id]])])], user: User::factory()->create());
+        }
+        [$first, $second, $third] = $entries;
+        $page = fn (OnlineEntry $entry) => route('manage.competitions.online_entries.show', [$this->comp, $entry]);
+        $list = route('manage.competitions.online_entries', $this->comp);
+
+        $this->assertSame(['count' => 2, 'url' => $page($third)], $this->page($second)['waiting']);
+        $this->decide($second)->assertRedirect($page($third));
+        // back round to one that was skipped
+        $this->decide($third, 'decline')->assertRedirect($page($first));
+        // one that wasn't waiting to be reviewed
+        $this->decide($third, 'send_back', ['note' => 'Sorry'])->assertRedirect($list);
+        $this->decide($first, 'send_back', ['note' => 'Who?'])->assertRedirect($list);
+        $this->assertSame(['count' => 0, 'url' => null], $this->page($first)['waiting']);
+    }
+
+    public function test_it_says_which_questions_have_one_clear_match(): void
+    {
+        foreach (['Sam', 'Alex', 'Alex', 'Jo'] as $name) {
+            Competitor::create(['competition' => $this->comp->id, 'name' => $name]);
+        }
+        // Alex could be either, and only one Jo can be the one that's there
+        $second = $this->item('competitor', 'Jo', more: ['id' => 'competitor-another-jo']);
+        $entry = $this->send([$this->item('club', 'Bath', [$this->item('team', 'A', [
+            ...array_map(fn ($name) => $this->item('competitor', $name), ['Sam', 'Alex', 'Jo']), $second,
+        ], ['leagues' => [$this->open->id]])])]);
+
+        $same = collect($this->page($entry)['questions'])->pluck('same', 'key');
+        $this->assertCount(4, $same);
+        $this->assertSame([(string) Competitor::where('name', 'Sam')->sole()->id], $same->filter()->values()->all());
+    }
+
     public function test_sending_back_and_declining(): void
     {
         $entry = $this->send($this->bath());

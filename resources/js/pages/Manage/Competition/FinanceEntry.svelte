@@ -38,6 +38,8 @@
         entry: {
             id: string;
             title: string;
+            /** What they put on a payment */
+            reference: string;
             status: OnlineEntryStatus;
             accounts: { id: number; name: string; email: string }[];
             /** Null when they can't open it */
@@ -104,7 +106,7 @@
     <title>{entry.title} - Finance - {competition.name} - Scoring.Events</title>
 </svelte:head>
 
-<PageHeading back={{ href: finance(competition.id).url, label: "Finance" }} title={entry.title}>
+<PageHeading back={{ href: finance(competition.id).url, label: "Finance" }} title={entry.title} lead="Payment reference {entry.reference}">
     {#snippet badges()}<PaymentBadge status={payment.status} />{/snippet}
 </PageHeading>
 

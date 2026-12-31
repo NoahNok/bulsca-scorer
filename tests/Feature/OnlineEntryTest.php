@@ -331,6 +331,17 @@ class OnlineEntryTest extends TestCase
         $this->assertNull($entry->note);
     }
 
+    public function test_each_entry_has_a_reference_to_pay_with(): void
+    {
+        $this->form->update(['team_price' => 2500, 'how_to_pay' => 'Bank transfer']);
+        $entry = $this->entry();
+        $this->assertMatchesRegularExpression('/^[A-HJKMNP-Z2-9]{5}$/', $entry->reference);
+        $this->get(route('manage.my_entries.show', $entry))->assertInertia(fn (Assert $page) => $page->where('entry.reference', $entry->reference));
+
+        $this->post(route('manage.my_entries.send', $entry), ['items' => $this->club(), 'confirmed' => 1, 'total' => 2500])->assertSessionHasNoErrors();
+        $this->assertStringContainsString($entry->reference, (new OnlineEntryReceivedMail($entry->refresh()))->render());
+    }
+
     public function test_a_declined_entry_cannot_be_changed(): void
     {
         $entry = $this->entry();

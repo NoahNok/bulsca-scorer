@@ -42,6 +42,7 @@ class FinanceController extends Controller
             'entries' => $finance->entries->map(fn ($row) => [
                 'id' => $row['entry']->id,
                 'title' => $row['entry']->title(),
+                'reference' => $row['entry']->reference,
                 'from' => $row['entry']->accounts->pluck('name')->join(', '),
                 'entryStatus' => $row['entry']->status,
                 'accepted' => $row['balance']->accepted !== null,
@@ -71,6 +72,7 @@ class FinanceController extends Controller
             'entry' => [
                 'id' => $entry->id,
                 'title' => $entry->title(),
+                'reference' => $entry->reference,
                 'status' => $entry->status,
                 'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
                 'reviewUrl' => Gate::allows('access', [$comp, 'teams']) ? route('manage.competitions.online_entries.show', [$comp, $entry]) : null,
@@ -226,6 +228,7 @@ class FinanceController extends Controller
 
         $rows = (new Finance($comp))->entries->map(fn ($row) => [
             $row['entry']->title(),
+            $row['entry']->reference,
             $row['entry']->accounts->pluck('name')->join(', '),
             $row['entry']->accounts->pluck('email')->join(', '),
             $row['balance']->accepted !== null ? 'Yes' : 'No',
@@ -237,7 +240,7 @@ class FinanceController extends Controller
             $row['entry']->payments->whereNull('reversed_at')->where('amount', '>', 0)->max('paid_on')?->toDateString(),
         ]);
 
-        return Csv::download(Str::slug($comp->name) . '-finance.csv', ['Entry', 'Sent by', 'Email', 'Accepted', 'Total', 'Paid', 'Balance', 'Status', 'Last paid'], $rows);
+        return Csv::download(Str::slug($comp->name) . '-finance.csv', ['Entry', 'Reference', 'Sent by', 'Email', 'Accepted', 'Total', 'Paid', 'Balance', 'Status', 'Last paid'], $rows);
     }
 
     /** @param  Collection<int, OnlineEntry>  $entries */

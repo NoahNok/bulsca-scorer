@@ -24,6 +24,21 @@ class OnlineEntry extends Model
 
     protected $attributes = ['status' => 'draft'];
 
+    protected static function booted(): void
+    {
+        static::creating(fn (OnlineEntry $entry) => $entry->reference ??= self::newReference());
+    }
+
+    /** Short enough to type into a bank transfer, and random, so it says nothing about who it's for */
+    public static function newReference(): string
+    {
+        do {
+            $reference = EntryForm::generateCode(5);
+        } while (self::where('reference', $reference)->exists());
+
+        return $reference;
+    }
+
     public function getCompetition()
     {
         return $this->belongsTo(Competition::class, 'competition');

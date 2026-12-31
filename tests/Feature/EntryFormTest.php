@@ -88,6 +88,13 @@ class EntryFormTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('entryForm', null));
     }
 
+    public function test_saving_can_go_on_to_questions(): void
+    {
+        $this->save(['then' => 'questions'])->assertRedirect(route('manage.competitions.entry_questions', $this->comp));
+        $this->assertSame(1, EntryForm::count());
+        $this->save(['then' => 'questions', 'closes_at' => ''])->assertSessionHasErrors('closes_at');
+    }
+
     public function test_saving_twice_keeps_one_form(): void
     {
         $this->save()->assertSessionHasNoErrors();

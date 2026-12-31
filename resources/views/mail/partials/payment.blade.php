@@ -13,6 +13,8 @@ You have **{{ $payment['toPay'] }}** left to pay{{ $payment['paid'] ? ", after t
 <p>{!! implode("<br>\n", preg_split('/\R/', e(trim($payment['howToPay'])))) !!}</p>
 @endif
 
+Use the reference **{{ $payment['reference'] }}** when you pay, so the Organiser can tell it's yours.
+
 We don't take payments, so if you've paid already, the Organiser may not have recorded it yet.
 @unless ($payment['accepted'])
 The Organiser hasn't accepted your entry yet, and paying doesn't guarantee a place.
