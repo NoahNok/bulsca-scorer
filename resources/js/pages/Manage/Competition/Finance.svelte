@@ -1,7 +1,7 @@
 <!--
     A competition's Finance tab (manage.competitions.finance), on its own access so a treasurer can have only
     this: what's owed, paid, outstanding and expected from Online entries, what it's for, and each entry's
-    balance. Payments are recorded on an entry's own page.
+    balance, with Mark as paid. Any other Payment is recorded on the entry's own page.
 -->
 <script lang="ts">
     import { confirm } from "@/lib/confirm";
@@ -16,6 +16,7 @@
     import PaymentBadge, { PAYMENT_LABELS } from "@/manage/entries/PaymentBadge.svelte";
     import type { CompetitionHeader, EntryBalance, OnlineEntryStatus, PaymentStatus } from "@/manage/types";
     import { remind_all } from "@/routes/manage/competitions/finance";
+    import { store } from "@/routes/manage/competitions/finance/payments";
     import { Link, router } from "@inertiajs/svelte";
 
     let {
@@ -36,6 +37,8 @@
         entries: {
             id: string;
             title: string;
+            /** What they put on a payment */
+            reference: string;
             from: string;
             entryStatus: OnlineEntryStatus;
             accepted: boolean;
@@ -96,6 +99,28 @@
         );
     }
 
+    let paying = $state(false);
+
+    async function markPaid({ id, title, payment }: (typeof entries)[number]) {
+        const ok = await confirm({
+            title: `Mark ${money(payment.balance)} as paid?`,
+            description: `Records it as received today for ${title}. To record part of it or another date, open the entry.`,
+            confirmLabel: "Mark as paid",
+        });
+        if (!ok) return;
+        router.post(
+            store({ comp: competition.id, entry: id }),
+            { balance: payment.balance },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => (paying = true),
+                onFinish: () => (paying = false),
+                onError: (errors) => toastError("Not recorded", errors.balance),
+            },
+        );
+    }
+
     const heading = "mb-2 text-lg font-extrabold uppercase";
     const number = "w-px pl-4 whitespace-nowrap text-right tabular-nums";
 </script>
@@ -151,7 +176,7 @@
             {#snippet row(entry)}
                 <td>
                     <Link href={entry.url} class={rowLink}>{entry.title}</Link>
-                    <span class="block text-sm text-v2-muted">{entry.from}</span>
+                    <span class="block text-sm text-v2-muted">{entry.from} · <span class="tabular-nums">{entry.reference}</span></span>
                     <span class="block text-sm text-v2-muted tabular-nums sm:hidden">{money(entry.payment.paid)} of {money(entry.payment.total)}</span>
                 </td>
                 <td class="text-right text-sm whitespace-nowrap text-v2-muted tabular-nums max-sm:hidden">{money(entry.payment.paid)} of</td>
@@ -162,6 +187,9 @@
                             {#if entry.accepted && entry.entryStatus === "sent"}<span class="v2-badge">Changes sent</span>{:else}<OnlineEntryBadge status={entry.entryStatus} />{/if}
                         {/if}
                         <PaymentBadge status={entry.payment.status} />
+                        {#if entry.payment.balance > 0}
+                            <button type="button" class="v2-btn v2-btn-sm v2-over-row" disabled={paying} aria-label="Mark {entry.title} as paid" onclick={() => markPaid(entry)}>Mark as paid</button>
+                        {/if}
                     </span>
                 </td>
             {/snippet}

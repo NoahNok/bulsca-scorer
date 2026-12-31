@@ -142,6 +142,7 @@ class MyEntriesController extends Controller
             ...self::formProps($form, $comp),
             'entry' => [
                 'id' => $entry->id,
+                'reference' => $entry->reference,
                 'status' => $entry->status,
                 'note' => $entry->note,
                 'inCompetition' => $entry->accepted_revision !== null,

@@ -388,6 +388,7 @@ class FinanceTest extends TestCase
 
         $csv = $this->get(route('manage.competitions.finance.csv', $this->comp))->streamedContent();
         $this->assertStringContainsString("\"'=HYPERLINK", $csv);
+        $this->assertStringContainsString(",{$entry->reference},", $csv);
         // the balance stays a number
         $this->assertStringContainsString(',No,25,30,-5,Overpaid,2026-06-01', $csv);
     }

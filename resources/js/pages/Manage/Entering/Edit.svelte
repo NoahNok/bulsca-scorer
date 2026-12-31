@@ -41,6 +41,8 @@
         form: EntryFormShape;
         entry: {
             id: string;
+            /** To put on a payment for it. Made up in a preview */
+            reference: string;
             status: OnlineEntryStatus;
             /** From the Organiser, with their last decision */
             note: string | null;
@@ -308,6 +310,13 @@
     Contact the Organiser {why}{#if form.contact}, at <a href="mailto:{form.contact}" class="v2-link-inline wrap-anywhere">{form.contact}</a>{/if}.
 {/snippet}
 
+{#snippet howToPay()}
+    {#if form.howToPay}
+        <p class="mt-3 text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line text-v2-muted">{form.howToPay}</p>
+        <p class="mt-2 text-[0.9375rem]/[1.6] text-v2-muted">Use the reference <strong class="text-v2-ink">{entry.reference}</strong> when you pay, so the Organiser can tell it's yours.</p>
+    {/if}
+{/snippet}
+
 <div class="mx-auto max-w-2xl">
     <Link href={preview ? entry_form(competition.id) : index()} class="v2-link-muted text-sm">← {preview ? "Entry form" : "My entries"}</Link>
     <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -414,7 +423,7 @@
                 <section class="mt-10" aria-labelledby="price">
                     <h2 id="price" class="mb-2 text-lg font-extrabold uppercase">What it comes to</h2>
                     <PriceLines lines={prices} />
-                    {#if form.howToPay}<p class="mt-3 text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line text-v2-muted">{form.howToPay}</p>{/if}
+                    {@render howToPay()}
                     {#if errors.total}<p id="total" tabindex="-1" class="v2-error mt-3 outline-none" role="alert">{errors.total}</p>{/if}
                 </section>
             {/if}
@@ -460,7 +469,7 @@
             {#if entry.answersDeleted}<p class="mt-3 text-sm text-v2-muted">Answers to the Organiser's questions have been deleted.</p>{/if}
             {#if summaryPrices.length > 0}
                 <div class="mt-6"><PriceLines lines={summaryPrices} /></div>
-                {#if form.howToPay}<p class="mt-3 text-[0.9375rem]/[1.6] wrap-anywhere whitespace-pre-line text-v2-muted">{form.howToPay}</p>{/if}
+                {@render howToPay()}
             {/if}
             {#if entry.canEdit && form.closes && form.status === "open"}
                 <p class="mt-3 text-sm text-v2-muted">You can edit it and send it again until {form.closes} (UK time).</p>
@@ -483,6 +492,10 @@
                 {/each}
                 <dt class="font-extrabold">{payment.balance < 0 ? "Overpaid" : "Left to pay"}</dt>
                 <dd class="text-right font-extrabold">{money(Math.abs(payment.balance))}</dd>
+                {#if payment.balance > 0}
+                    <dt class="text-v2-muted">Payment reference</dt>
+                    <dd class="text-right font-semibold">{entry.reference}</dd>
+                {/if}
             </dl>
             <p class="mt-2 text-sm text-v2-muted">
                 {#if payment.balance > 0 && form.payBy}Pay by {shortDate(form.payBy)}.{/if}

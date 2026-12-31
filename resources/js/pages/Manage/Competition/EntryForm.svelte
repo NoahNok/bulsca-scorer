@@ -1,7 +1,7 @@
 <!--
     A competition's Entry form (manage.competitions.entry_form, Organisers only), under Entries & Leagues in
     CompetitionLayout: whether people can enter online and when, who enters and what they fill in, an optional
-    Entry code, and limits that only warn. One form, one Save. The link to share is beside it.
+    Entry code, and limits that only warn. What most leave alone is folded away. One form, one Save. The link to share is beside it.
 -->
 <script lang="ts">
     import { update } from "@/actions/App/Http/Controllers/Manage/EntryFormController";
@@ -10,6 +10,7 @@
     import { toastError, toastSuccess } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import Field from "@/manage/components/Field.svelte";
+    import Fold from "@/manage/components/Fold.svelte";
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import Switch from "@/manage/components/Switch.svelte";
@@ -109,6 +110,19 @@
 
     let codeRow = $state<HTMLElement>();
 
+    // What the folded parts are set to, as last saved
+    const REMINDERS = ["remind_unsent", "remind_sent_back", "remind_waiting", "remind_closed", "remind_payment"] as const;
+    const remindersOn = $derived(REMINDERS.filter((name) => form[name]).length);
+    const limits = $derived(
+        [
+            form.club_limit && plural(form.club_limit, "club"),
+            form.team_limit && plural(form.team_limit, "team"),
+            form.competitor_limit && plural(form.competitor_limit, "competitor"),
+        ].filter(Boolean),
+    );
+
+    let saveThenQuestions = $state<HTMLButtonElement>()!;
+
     // Setting the value from here fires nothing, so tell the form it changed
     async function generate() {
         code = newCode;
@@ -167,6 +181,7 @@
 
     const heading = "text-lg font-extrabold uppercase";
     const lead = "mt-[0.35rem] mb-4 text-[0.9375rem]/[1.6] text-v2-muted";
+    const foldLead = "mb-4 text-[0.9375rem]/[1.6] text-v2-muted";
     const section = "border-t border-v2-border pt-6 mt-8 first:mt-0 first:border-0 first:pt-0";
     const fieldGrid = "grid gap-4 *:mt-0 sm:grid-cols-2";
 </script>
@@ -267,7 +282,7 @@
                 <div class="v2-field">
                     <label for="ef-how-to-pay">How to pay</label>
                     <textarea id="ef-how-to-pay" name="how_to_pay" class={["v2-input w-full", errors.how_to_pay && "is-invalid"]} rows="3" maxlength="2000" aria-describedby="ef-how-to-pay-hint">{form.how_to_pay ?? ""}</textarea>
-                    <span id="ef-how-to-pay-hint" class="v2-hint">Shown to anyone with the link, and on each entry. We don't take payments.</span>
+                    <span id="ef-how-to-pay-hint" class="v2-hint">Shown to anyone with the link, and on each entry, with a reference of its own to pay with. We don't take payments.</span>
                     {#if errors.how_to_pay}<span class="v2-error">{errors.how_to_pay}</span>{/if}
                 </div>
                 <div class="mt-5 max-w-sm">
@@ -281,15 +296,16 @@
                 {#if questions}
                     <Link href={questions.url} class="v2-btn v2-btn-sm">{questions.count > 0 ? `Edit ${plural(questions.count, "question")}` : "Add questions"}</Link>
                 {:else}
-                    <p class="v2-hint">Save the entry form first.</p>
+                    <!-- a plain button, as Enter in a field uses the form's first submit one -->
+                    <button type="button" class="v2-btn v2-btn-sm" disabled={processing} onclick={() => saveThenQuestions.form?.requestSubmit(saveThenQuestions)}>Save and add questions</button>
                 {/if}
                 <div class="mt-5 max-w-sm">
                     <Field id="ef-keep_months" name="keep_months" type="number" label="Months to keep answers" value={String(form.keep_months)} min={1} max={keepAtMost} inputmode="numeric" hint="After the competition. Then they're deleted, but names and totals stay.{keepAtMost < 24 ? ' Entries have been sent, so this can only be made shorter.' : ''}" error={errors.keep_months} />
                 </div>
             </section>
 
-            <section class={section} aria-labelledby="ef-code">
-                <h3 id="ef-code" class="mb-4 {heading}">Entry code</h3>
+            <div class="mt-8 border-b border-v2-border">
+            <Fold title="Entry code" state={form.code ?? "Off"} invalid={Boolean(errors.code)}>
                 <Switch name="needs_code" label="Ask for a code" bind:checked={needsCode} hint="Only people you give it to can start an entry. Changing it doesn't affect anyone who already has." />
                 {#if needsCode}
                     <div bind:this={codeRow} class="mt-5 max-w-sm">
@@ -313,32 +329,32 @@
                         </div>
                     </div>
                 {/if}
-            </section>
+            </Fold>
 
-            <section class={section} aria-labelledby="ef-limits">
-                <h3 id="ef-limits" class={heading}>Limits</h3>
-                <p class={lead}>You're warned when accepting an entry goes over one. People can still enter.</p>
+            <Fold title="Limits" state={limits.join(", ") || "None"} invalid={Boolean(errors.club_limit || errors.team_limit || errors.competitor_limit)}>
+                <p class={foldLead}>You're warned when accepting an entry goes over one. People can still enter.</p>
                 <div class="grid gap-4 *:mt-0 sm:grid-cols-3">
                     {#each [["club_limit", "Clubs"], ["team_limit", "Teams"], ["competitor_limit", "Competitors"]] as const as [name, label] (name)}
                         <Field id="ef-{name}" {name} type="number" {label} min={1} inputmode="numeric" placeholder="No limit" value={form[name] === null ? "" : String(form[name])} error={errors[name]} />
                     {/each}
                 </div>
-            </section>
+            </Fold>
 
-            <section class={section} aria-labelledby="ef-reminders">
-                <h3 id="ef-reminders" class={heading}>Reminder emails</h3>
-                <p class={lead}>Sent between 09:00 and 20:00. People can turn off their own.</p>
+            <Fold title="Reminder emails" state={remindersOn === REMINDERS.length ? "All on" : remindersOn === 0 ? "All off" : `${remindersOn} of ${REMINDERS.length} on`}>
+                <p class={foldLead}>Sent between 09:00 and 20:00. People can turn off their own.</p>
                 <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it. Also 3 days after you allow changes to an accepted entry, if they've started some but not sent them." />
                 <Switch name="remind_sent_back" label="Entries you sent back" checked={form.remind_sent_back} hint="After 3 days, and 1 day before entries close, if they haven't sent it again." />
                 <Switch name="remind_waiting" label="Entries to review" checked={form.remind_waiting} hint="To everyone who can review entries, once a day at most, when something new is waiting." />
                 <Switch name="remind_closed" label="When entries close" checked={form.remind_closed} hint="To everyone who can review entries, with what's waiting." />
                 <Switch name="remind_payment" label="Payment" checked={form.remind_payment} hint="7 days before the day to pay by, on it, and 7 days after, to anyone with something left to pay, whether or not you've accepted their entry." />
-            </section>
+            </Fold>
+            </div>
 
             <UnsavedChanges dirty={isDirty} />
             <div class="mt-8 flex items-center justify-end gap-4">
                 {#if isDirty}<span class="text-sm font-semibold text-v2-muted">Unsaved changes</span>{/if}
                 <button type="submit" class="v2-btn v2-btn-primary" disabled={processing}>Save entry form</button>
+                {#if !questions}<button bind:this={saveThenQuestions} type="submit" name="then" value="questions" hidden>Save and add questions</button>{/if}
             </div>
         {/snippet}
     </Form>

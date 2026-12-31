@@ -6,7 +6,8 @@
 -->
 <script lang="ts">
     import { money } from "@/lib/money";
-    import { toastError } from "@/lib/toast.svelte";
+    import { plural } from "@/lib/plural";
+    import { toastError, toastSuccess } from "@/lib/toast.svelte";
     import Alert from "@/manage/components/Alert.svelte";
     import PageHeading from "@/manage/components/PageHeading.svelte";
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
@@ -34,6 +35,7 @@
         overLimits,
         affectsOrders,
         heatsUrl,
+        waiting,
     }: {
         competition: CompetitionHeader;
         entry: {
@@ -62,11 +64,14 @@
         prices: { lines: PriceLine[]; acceptedTotal: number | null };
         /** Null when they can't open Finance */
         payment: (EntryBalance & { url: string }) | null;
-        questions: { key: string; text: string; options: { value: string; label: string }[] }[];
+        /** `same` is the answer that it's the one already there, when it's clear which */
+        questions: { key: string; text: string; same: string | null; options: { value: string; label: string }[] }[];
         notices: string[];
         overLimits: string[];
         affectsOrders: boolean;
         heatsUrl: string | null;
+        /** Others to review, and the next of them */
+        waiting: { count: number; url: string | null };
     } = $props();
 
     let answers = $state<Record<string, string>>({});
@@ -75,6 +80,14 @@
 
     const withdrawal = $derived(entry.status === "withdrawn" && entry.needsReview);
     const change = $derived(entry.status === "sent" && entry.inCompetition);
+
+    const existing = $derived(questions.filter((question) => question.same !== null));
+
+    function useExisting() {
+        for (const { key, same } of existing) answers[key] = same!;
+        const left = questions.filter((question) => !answers[question.key]).length;
+        toastSuccess(`Chosen for ${plural(existing.length, "name")}`, left > 0 ? `There ${left === 1 ? "is 1" : `are ${left}`} left to decide.` : "Check them, then accept.");
+    }
 
     let dialog = $state<HTMLDialogElement>()!;
     let deciding = $state<"send_back" | "allow_changes" | "decline">("send_back");
@@ -94,7 +107,8 @@
             url,
             { ...data, revision: entry.revision, status: entry.status },
             {
-                preserveScroll: true,
+                // the next entry starts at the top
+                preserveScroll: "errors",
                 preserveState: "errors",
                 onStart: () => (processing = true),
                 onFinish: () => (processing = false),
@@ -151,6 +165,12 @@
     {#if questions.length > 0}
         <section class="mt-8 first:mt-0" aria-labelledby="oe-decide">
             <h3 id="oe-decide" class={heading}>To decide</h3>
+            {#if existing.length > 1}
+                <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <button type="button" class="v2-btn v2-btn-sm" disabled={processing} onclick={useExisting}>Use the existing ones for all</button>
+                    <span class="text-sm text-v2-muted">For {existing.length} names already in the competition.</span>
+                </div>
+            {/if}
             <div class="flex flex-col gap-4">
                 {#each questions as question, i (question.key)}
                     {@const error = errors[`answers.${question.key}`]}
@@ -234,6 +254,12 @@
                 {/if}
             </div>
         </section>
+        {#if waiting.url}
+            <p class="mt-4 text-[0.9375rem]">
+                <span class="text-v2-muted">{waiting.count} {entry.needsReview ? "more " : ""}to review.</span>
+                <Link href={waiting.url} class="v2-link">{entry.needsReview ? "Skip to the next" : "Go to the next"}</Link>
+            </p>
+        {/if}
         {#if payment && (payment.total > 0 || payment.paid > 0)}
             <section class="mt-8" aria-labelledby="oe-payment">
                 <h3 id="oe-payment" class={heading}>Payment</h3>

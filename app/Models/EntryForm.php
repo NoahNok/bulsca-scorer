@@ -136,11 +136,11 @@ class EntryForm extends Model
         return strtoupper(trim((string) $code));
     }
 
-    public static function generateCode(): string
+    public static function generateCode(int $length = 6): string
     {
         $code = '';
 
-        for ($i = 0; $i < 6; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $code .= self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)];
         }
 
