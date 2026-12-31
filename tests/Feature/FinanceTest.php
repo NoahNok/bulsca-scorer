@@ -363,6 +363,14 @@ class FinanceTest extends TestCase
         $this->assertMoney($entry, [0, 2500, -2500, 'overpaid'], [0, 2500, 0, 0]);
     }
 
+    public function test_paid_for_then_withdrawn_before_accepting_is_overpaid(): void
+    {
+        $entry = $this->send(1);
+        $this->pay($entry, 2500);
+        $this->actingAs($this->entrant)->post(route('manage.my_entries.withdraw', $entry))->assertSessionHasNoErrors();
+        $this->assertMoney($entry->refresh(), [0, 2500, -2500, 'overpaid'], [0, 2500, 0, 0]);
+    }
+
     public function test_the_split_by_item_adds_up(): void
     {
         $entry = $this->send(2);
