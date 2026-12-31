@@ -76,9 +76,9 @@ _Avoid_: v2, new judge app
 The older Digital Judge that Officials join with only a PIN and a name. It still works, but it gets no new features.
 _Avoid_: v1, classic, old judge app
 
-**Official-only account**:
-An account an Official made in the Digital Judge. It can judge, time and referee, but can't use Management.
-_Avoid_: Judge-only, judge account
+**Basic account**:
+An account made by signing up, or by an Organiser adding an Official. It can enter competitions and use the Digital Judge, but can't use Management.
+_Avoid_: Official-only account (its old name), judge-only, judge account
 
 **Full account**:
 An account that can use Management as well as the Digital Judge.
@@ -117,6 +117,47 @@ _Avoid_: Owned competition, private competition
 **Invite**:
 An email asking someone to become an Organiser of a competition or organisation. Accepting it creates their account if they don't have one.
 _Avoid_: Sign-up, registration
+
+### Online entries
+
+**Entry form**:
+What an Organiser asks for when people enter a competition: who enters, the Questions, prices and dates.
+_Avoid_: Registration form, sign-up
+
+**Entry form template**:
+An organisation's copy of an Entry form, to start other competitions' from. It's copied in, not linked, like a Scoring template.
+
+**Online entry**:
+What an Entrant sends in through an Entry form, on their own or with Helpers. It isn't part of the competition until an Organiser accepts it.
+_Avoid_: Submission (that's a DQ or penalty), registration, application
+
+**Entrant**:
+The person whose account an Online entry belongs to. They may not compete themselves.
+_Avoid_: Competitor, contact, user
+
+**Helper**:
+Someone an Entrant has invited to their Online entry. They can change, send and withdraw it, but not manage who's on it. An Entrant can hand an entry over to one, swapping places.
+_Avoid_: Collaborator, co-owner, Organiser
+
+**Entry code**:
+An optional code of letters and digits an Organiser gives out, e.g. BULSCA123, needed to start an Online entry.
+_Avoid_: PIN (that's for signing in), password
+
+**Question**:
+Something an Organiser adds to an Entry form beyond names, Leagues and seed times, e.g. a shirt size or a food order.
+_Avoid_: Custom field, extra
+
+**Payment**:
+An amount an Organiser records as received for an Online entry, accepted or not. The site doesn't take money. It's never edited or deleted, only reversed.
+_Avoid_: Transaction
+
+**Payment reference**:
+A short random code each Online entry has, for the Entrant to put on a bank transfer so an Organiser can match it.
+_Avoid_: Entry code (that's needed to start an entry), entry number
+
+**Refund**:
+An amount an Organiser records as given back for an Online entry. It comes off what's been paid, and never more than that. Reversing is for a mistake, not for giving money back.
+_Avoid_: Repayment, reversal
 
 ### On the day
 

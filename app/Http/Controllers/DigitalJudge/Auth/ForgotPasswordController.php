@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\DigitalJudge\Auth;
 
+use App\Http\Controllers\Concerns\SendsLoginPins;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
@@ -32,7 +33,7 @@ class ForgotPasswordController extends Controller
                 'email' => ['required', 'email'],
             ]);
 
-            if ($error = $this->throttlePinSend($request)) {
+            if ($error = $this->throttlePinSend($request, (string) $request->input('email'))) {
                 return Inertia::render("Judge/Auth/ForgotPassword", [
                     'stage'  => $request->boolean('resend') ? 'pin' : 'email',
                     'email'  => $request->email,

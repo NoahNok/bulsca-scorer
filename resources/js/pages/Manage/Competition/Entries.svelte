@@ -18,6 +18,7 @@
     } from "@/actions/App/Http/Controllers/Manage/CompetitionEntriesController";
     import { deleteMethod as deleteLeague, store as storeLeague, update as updateLeague } from "@/actions/App/Http/Controllers/LeagueController";
     import { confirm } from "@/lib/confirm";
+    import { plural } from "@/lib/plural";
     import Alert from "@/manage/components/Alert.svelte";
     import Field from "@/manage/components/Field.svelte";
     import { timeMask } from "@/manage/masks";
@@ -25,8 +26,9 @@
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import RowIcon from "@/manage/components/RowIcon.svelte";
     import EmptyState from "@/manage/components/EmptyState.svelte";
-    import type { CompetitionHeader, CompetitionLeague, Entry, EntryClub, EntryTeam } from "@/manage/types";
-    import { Form, router } from "@inertiajs/svelte";
+    import type { CompetitionHeader, CompetitionLeague, Entry, EntryClub, EntryFormState, EntryTeam } from "@/manage/types";
+    import EntryFormStatus from "@/manage/entries/EntryFormStatus.svelte";
+    import { Form, Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
     import { closeOnBackdrop } from "@/manage/ui";
 
@@ -36,6 +38,8 @@
         clubs,
         teams,
         competitors,
+        entryForm,
+        onlineEntries,
         heatsUrl,
         seeds,
     }: {
@@ -46,6 +50,10 @@
         teams: EntryTeam[];
         /** Competitors without a team */
         competitors: Entry[];
+        /** Entering online. Null for those who can't set it up */
+        entryForm: { url: string; status: EntryFormState } | null;
+        /** Null until there's an Entry form */
+        onlineEntries: { url: string; waiting: number } | null;
         /** Null without access to Heats & Draws */
         heatsUrl: string | null;
         /** Null when the competition doesn't use seed times. With them on but not per event, one event */
@@ -127,10 +135,6 @@
         const observer = new IntersectionObserver(([entry]) => (stuck = !entry.isIntersecting && entry.boundingClientRect.top < 0));
         observer.observe(marker);
         return () => observer.disconnect();
-    }
-
-    function plural(count: number, word: string) {
-        return `${count} ${word}${count === 1 ? "" : "s"}`;
     }
 
     // Entries: one dialog, adding (row null) or changing one club, team or competitor
@@ -335,6 +339,33 @@
     </section>
 
     {#snippet sidebar()}
+        {#if entryForm || onlineEntries}
+            <section aria-labelledby="e-online" class="mb-10">
+                <div class="mb-2 flex items-center gap-3">
+                    <h2 id="e-online" class={heading}>Online entries</h2>
+                    {#if entryForm}<EntryFormStatus status={entryForm.status} />{/if}
+                </div>
+                <p class="text-[0.9375rem]/[1.6] text-v2-muted">
+                    {#if onlineEntries && onlineEntries.waiting > 0}
+                        <strong class="text-v2-ink">{plural(onlineEntries.waiting, "entry", "entries")}</strong> to review.
+                    {:else if onlineEntries}
+                        Nothing to review.
+                    {:else}
+                        Let people enter themselves, with a link you share.
+                    {/if}
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    {#if onlineEntries}
+                        <Link href={onlineEntries.url} class={["v2-btn v2-btn-sm", onlineEntries.waiting > 0 && "v2-btn-primary"]}>
+                            {onlineEntries.waiting > 0 ? "Review" : "See entries"}
+                        </Link>
+                    {/if}
+                    {#if entryForm}
+                        <Link href={entryForm.url} class="v2-btn v2-btn-sm">{onlineEntries ? "Entry form" : "Set up"}</Link>
+                    {/if}
+                </div>
+            </section>
+        {/if}
         <section aria-labelledby="e-leagues">
             <div class="mb-2 flex items-baseline justify-between gap-4">
                 <h2 id="e-leagues" class={heading}>Leagues</h2>

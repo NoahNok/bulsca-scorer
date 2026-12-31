@@ -56,7 +56,8 @@ class Competitor extends Entity
     public function getGrouping(): EntityGrouping
     {
 
+        // no team if they entered on their own
         $team = $this->getTeam;
-        return new EntityGrouping($team->club, $team->id, $this->id, $this->leagues()->orderBy('id')->first()?->id);
+        return new EntityGrouping($team?->club, $team?->id, $this->id, $this->leagues()->orderBy('id')->first()?->id);
     }
 }

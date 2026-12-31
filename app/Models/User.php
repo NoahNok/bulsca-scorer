@@ -50,6 +50,7 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'judge_only' => 'boolean',
+        'entry_reminders' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -81,8 +82,14 @@ class User extends Authenticatable
         return $this->admin;
     }
 
+    /** The Online entries they can see and change */
+    public function onlineEntries()
+    {
+        return $this->belongsToMany(OnlineEntry::class, 'online_entry_accounts', 'user', 'online_entry');
+    }
+
     /**
-     * Self-registered officials, who can only use Digital Judge, not the main site.
+     * A Basic account: it can enter competitions and use the Digital Judge, but not Management.
      */
     public function isJudgeOnly(): bool
     {
@@ -90,7 +97,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Let an official-only account sign in to the Management app as well as Digital Judge.
+     * Let a Basic account use Management as well.
      */
     public function makeFullAccount(): void
     {
@@ -101,7 +108,7 @@ class User extends Authenticatable
     }
 
     /**
-     * An official-only account nobody has claimed yet: made by an Organiser adding an official, or a
+     * A Basic account nobody has claimed yet: made by an Organiser adding an official, or a
      * Digital Judge sign up whose PIN was never entered. Its password is random, so nobody can sign in with it.
      */
     public function isUnclaimed(): bool

@@ -3,7 +3,7 @@
     when they joined, verified and were last active, a line of their DQ and penalty submissions when they have
     any, then Tabs between their Competitions (directly or through an organisation), Organisations and
     Officiating, each a RowTable. It opens on the first with anything in it. The heading's right end has
-    Sign-in QR code (not for Admins), which opens LoginQrDialog, and, for an official-only account, a Make
+    Sign-in QR code (not for Admins), which opens LoginQrDialog, and, for a Basic account, a Make
     full account button, confirmed first.
 -->
 <script lang="ts">
@@ -57,7 +57,7 @@
             id: number;
             name: string;
             email: string;
-            officialOnly: boolean;
+            basic: boolean;
             admin: boolean;
             /** Y-m-d */
             joined: string | null;
@@ -92,7 +92,7 @@
         const ok = await confirm({
             title: `Give ${user.name} a full account?`,
             description: [
-                "They'll be able to sign in here to run competitions and organisations, as well as Digital Judge. You can't turn it back into an official-only account.",
+                "They'll be able to run competitions and organisations, as well as enter them and use the Digital Judge. You can't turn it back into a Basic account.",
                 user.neverSignedIn ? "They haven't signed in yet, so they'll need to reset their password before they can sign in here." : null,
             ]
                 .filter(Boolean)
@@ -136,7 +136,7 @@
 </svelte:head>
 
 <PageHeading back={{ href: index().url, label: "Users" }} title={user.name}>
-    {#snippet badges()}<AccountBadges officialOnly={user.officialOnly} admin={user.admin} />{/snippet}
+    {#snippet badges()}<AccountBadges basic={user.basic} admin={user.admin} />{/snippet}
     {#snippet lead()}
         <span class="block wrap-anywhere">{user.email}</span>
         <span class="block text-sm">{meta}</span>
@@ -147,12 +147,12 @@
         {/if}
     {/snippet}
     {#snippet actions()}
-        {#if !user.admin || user.officialOnly}
+        {#if !user.admin || user.basic}
             <div class="flex w-full flex-wrap gap-2 sm:w-auto">
                 {#if !user.admin}
                     <button type="button" class="v2-btn" disabled={makingQr} onclick={showLoginQr}>Sign-in QR code</button>
                 {/if}
-                {#if user.officialOnly}
+                {#if user.basic}
                     <button type="button" class="v2-btn" disabled={converting} onclick={makeFullAccount}>Make full account</button>
                 {/if}
             </div>

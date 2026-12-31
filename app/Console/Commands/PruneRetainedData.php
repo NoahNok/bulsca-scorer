@@ -5,9 +5,13 @@ namespace App\Console\Commands;
 use ALajusticia\Logins\Models\Login;
 use App\Models\Competition;
 use App\Models\CompetitionVisit;
+use App\Models\EntryForm;
+use App\Models\OnlineEntry;
+use App\Models\OnlineEntryInvite;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -28,7 +32,7 @@ class PruneRetainedData extends Command
      *
      * @var string
      */
-    protected $description = 'Deletes old login records, competition visits, log files, and unused WhatIf competitions and accounts.';
+    protected $description = 'Deletes old login records, competition visits, answers in online entries, log files, and unused WhatIf competitions and accounts.';
 
     /**
      * Execute the console command.
@@ -44,6 +48,21 @@ class PruneRetainedData extends Command
 
         // "Recent" on the Management home only needs the last year
         $visits = CompetitionVisit::where('visited_at', '<', now()->subYear())->delete();
+
+        // answers to an Entry form's Questions, once the Organiser's period after the competition is up
+        $answers = 0;
+
+        EntryForm::with('getCompetition')->lazyById()
+            ->filter(fn (EntryForm $form) => $form->answersDeletedOn()->isPast())
+            ->each(function (EntryForm $form) use (&$answers) {
+                foreach ($form->getCompetition->onlineEntries()->whereNull('answers_deleted_at')->pluck('id') as $id) {
+                    DB::transaction(fn () => OnlineEntry::lockForUpdate()->find($id)?->deleteAnswers());
+                    $answers++;
+                }
+            });
+
+        // invites to help with an Online entry, once the competition is over
+        $entryInvites = OnlineEntryInvite::whereHas('entry.getCompetition', fn ($query) => $query->whereDate('when', '<', now(EntryForm::TIMEZONE)->toDateString()))->delete();
 
         // log files not written to for 14 days; the daily channel prunes its own, this also catches the old single laravel.log
         $logFiles = 0;
@@ -70,6 +89,8 @@ class PruneRetainedData extends Command
         Log::info('Retained data pruned', [
             'retention.logins' => $logins,
             'retention.visits' => $visits,
+            'retention.entry_answers' => $answers,
+            'retention.entry_invites' => $entryInvites,
             'retention.log_files' => $logFiles,
             'retention.whatif_competitions' => $whatIfCompetitions,
             'retention.whatif_accounts' => $whatIfAccounts,

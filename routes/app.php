@@ -17,6 +17,12 @@ use App\Http\Controllers\Manage\CompetitionDashboardController;
 use App\Http\Controllers\Manage\CompetitionEntriesController;
 use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
+use App\Http\Controllers\Manage\EntryFormController;
+use App\Http\Controllers\Manage\EntryFormTemplatesController;
+use App\Http\Controllers\Manage\EntryPeopleController;
+use App\Http\Controllers\Manage\EntryQuestionsController;
+use App\Http\Controllers\Manage\FinanceController;
+use App\Http\Controllers\Manage\EntryRemindersController;
 use App\Http\Controllers\Manage\HeatsAndDrawsController;
 use App\Http\Controllers\Manage\HeatsController;
 use App\Http\Controllers\Manage\DrawsController;
@@ -25,6 +31,8 @@ use App\Http\Controllers\Manage\ResultSheetsController;
 use App\Http\Controllers\Manage\SercEventController;
 use App\Http\Controllers\Manage\SpeedEventController;
 use App\Http\Controllers\Manage\ManageController;
+use App\Http\Controllers\Manage\MyEntriesController;
+use App\Http\Controllers\Manage\OnlineEntriesController;
 use App\Http\Controllers\Manage\OrganisationController as ManageOrganisationController;
 use App\Http\Controllers\Manage\OrganisationAccountsController;
 use App\Http\Controllers\Manage\OrganisationCreateController;
@@ -53,6 +61,54 @@ use Illuminate\Support\Facades\Route;
 
 Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
     require __DIR__ . '/auth.php';
+
+    // Turning reminder emails off, from the link in one: the signature stands in for signing in
+    Route::middleware('signed:relative')->group(function () {
+        Route::get('/entry-reminders/{entry}/{user}', [EntryRemindersController::class, 'show'])->name('manage.entry_reminders');
+        Route::post('/entry-reminders/{entry}/{user}', [EntryRemindersController::class, 'update'])->name('manage.entry_reminders.update');
+    });
+
+    // Every account, Basic ones included: entering competitions, and their own account
+    Route::middleware('auth')->group(function () {
+        Route::prefix('my-entries')->name('manage.my_entries.')->group(function () {
+            Route::get('', [MyEntriesController::class, 'index'])->name('index');
+            // the public page's Enter button
+            Route::get('/start/{comp}', [MyEntriesController::class, 'start'])->name('start');
+            Route::post('/start/{comp}', [MyEntriesController::class, 'store'])->name('store');
+
+            // helping with someone else's, from the link in the invite's email
+            Route::prefix('/invites/{invite}')->name('invites.')->group(function () {
+                $gone = fn () => EntryPeopleController::noLongerValid();
+                Route::get('', [EntryPeopleController::class, 'show'])->name('show')->missing($gone);
+                Route::post('/accept', [EntryPeopleController::class, 'accept'])->name('accept')->missing($gone);
+                Route::post('/decline', [EntryPeopleController::class, 'decline'])->name('decline')->missing($gone);
+            });
+
+            Route::prefix('/{entry}')->group(function () {
+                Route::get('', [MyEntriesController::class, 'show'])->name('show');
+                // it emails whoever they type, so not many
+                Route::post('/people', [EntryPeopleController::class, 'invite'])->name('people.invite')->middleware('throttle:20,60');
+                Route::delete('/people/{user}', [EntryPeopleController::class, 'remove'])->name('people.remove');
+                Route::post('/people/{user}/hand-over', [EntryPeopleController::class, 'handOver'])->name('people.hand_over');
+                Route::delete('/people/invites/{invite}', [EntryPeopleController::class, 'cancelInvite'])->name('people.cancel_invite');
+                Route::put('', [MyEntriesController::class, 'update'])->name('update');
+                Route::post('/read-list', [MyEntriesController::class, 'readList'])->name('read_list')->middleware('throttle:60,1');
+                Route::post('/send', [MyEntriesController::class, 'send'])->name('send')->middleware('throttle:20,10');
+                Route::post('/withdraw', [MyEntriesController::class, 'withdraw'])->name('withdraw');
+                Route::post('/revert', [MyEntriesController::class, 'revert'])->name('revert');
+                Route::post('/remove-names', [MyEntriesController::class, 'removeNames'])->name('remove_names');
+                Route::delete('', [MyEntriesController::class, 'destroy'])->name('destroy');
+            });
+        });
+
+        Route::prefix('account')->group(function () {
+            Route::get('', [AccountController::class, 'edit'])->name('account');
+            Route::post('', [AccountController::class, 'update'])->name('account.update');
+            Route::put('password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+            Route::delete('devices/{login}', [AccountController::class, 'signOutDevice'])->whereNumber('login')->name('account.devices.destroy');
+            Route::delete('devices', [AccountController::class, 'signOutOtherDevices'])->name('account.devices.destroy-others');
+        });
+    });
 
     Route::middleware(['auth', 'not.judge-only'])->group(function () {
         // The Management app's home (Svelte). Guests are sent to sign in by the auth middleware
@@ -105,6 +161,23 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::delete('/officials/{official}', [CompetitionOfficialsController::class, 'destroy'])->whereNumber('official')->name('manage.competitions.officials.destroy');
             });
 
+            // ENTRY FORM: how people enter online, set up by Organisers
+            Route::middleware('can:access,comp,"admin"')->group(function () {
+                Route::get('/entry-form', [EntryFormController::class, 'edit'])->name('manage.competitions.entry_form');
+                Route::get('/entry-form/preview', [EntryFormController::class, 'preview'])->name('manage.competitions.entry_form.preview');
+                Route::post('/entry-form', [EntryFormController::class, 'update'])->name('manage.competitions.entry_form.update');
+                Route::post('/entry-form/save-template', [EntryFormTemplatesController::class, 'store'])->name('manage.competitions.entry_form.save_template');
+                Route::post('/entry-form/from-template', [EntryFormTemplatesController::class, 'apply'])->name('manage.competitions.entry_form.from_template');
+
+                Route::prefix('/entry-form/questions')->group(function () {
+                    Route::get('', [EntryQuestionsController::class, 'index'])->name('manage.competitions.entry_questions');
+                    Route::post('', [EntryQuestionsController::class, 'store'])->name('manage.competitions.entry_questions.store');
+                    Route::post('/order', [EntryQuestionsController::class, 'reorder'])->name('manage.competitions.entry_questions.reorder');
+                    Route::post('/{question}', [EntryQuestionsController::class, 'update'])->whereNumber('question')->name('manage.competitions.entry_questions.update');
+                    Route::delete('/{question}', [EntryQuestionsController::class, 'destroy'])->whereNumber('question')->name('manage.competitions.entry_questions.destroy');
+                });
+            });
+
             // ENTRIES & LEAGUES: one Svelte page, each entry and league saved on its own from a dialog
             Route::middleware('can:access,comp,"teams"')->group(function () {
                 Route::get('/entries', [CompetitionEntriesController::class, 'index'])->name('manage.competitions.entries');
@@ -124,6 +197,21 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                     Route::delete('/competitors/{competitor}', [CompetitionEntriesController::class, 'destroyCompetitor'])->name('competitors.destroy');
                 });
 
+                // ONLINE ENTRIES: reviewing what people have sent through the Entry form
+                Route::get('/online-entries', [OnlineEntriesController::class, 'index'])->name('manage.competitions.online_entries');
+                Route::prefix('/online-entries')->name('manage.competitions.online_entries.')->group(function () {
+                    Route::post('/accept-all', [OnlineEntriesController::class, 'acceptAll'])->name('accept_all');
+                    Route::get('/order-totals', [OnlineEntriesController::class, 'orderTotals'])->name('order_totals');
+                    Route::get('/order-totals.csv', [OnlineEntriesController::class, 'orderTotalsCsv'])->name('order_totals.csv');
+                    Route::get('/people.csv', [OnlineEntriesController::class, 'peopleCsv'])->name('people.csv');
+                    Route::get('/{entry}', [OnlineEntriesController::class, 'show'])->name('show');
+                    Route::post('/{entry}/accept', [OnlineEntriesController::class, 'accept'])->name('accept');
+                    Route::post('/{entry}/send-back', [OnlineEntriesController::class, 'sendBack'])->name('send_back');
+                    Route::post('/{entry}/allow-changes', [OnlineEntriesController::class, 'allowChanges'])->name('allow_changes');
+                    Route::post('/{entry}/stop-changes', [OnlineEntriesController::class, 'stopChanges'])->name('stop_changes');
+                    Route::post('/{entry}/decline', [OnlineEntriesController::class, 'decline'])->name('decline');
+                });
+
                 Route::prefix('/leagues')->name('manage.competitions.leagues.')->group(function () {
                     Route::post('', [LeagueController::class, 'store'])->name('store');
                     Route::post('/{league}', [LeagueController::class, 'update'])->name('update');
@@ -131,6 +219,20 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 });
             });
 
+
+            // FINANCE: what Online entries come to and what's been paid, for someone who may see nothing else
+            Route::prefix('/finance')->middleware('can:access,comp,"finance"')->group(function () {
+                Route::get('', [FinanceController::class, 'index'])->name('manage.competitions.finance');
+                Route::name('manage.competitions.finance.')->group(function () {
+                    Route::get('/payments.csv', [FinanceController::class, 'csv'])->name('csv');
+                    Route::post('/remind', [FinanceController::class, 'remindAll'])->name('remind_all');
+                    Route::get('/{entry}', [FinanceController::class, 'show'])->name('show');
+                    Route::post('/{entry}/payments', [FinanceController::class, 'store'])->name('payments.store');
+                    Route::post('/{entry}/refunds', [FinanceController::class, 'refund'])->name('refunds.store');
+                    Route::post('/{entry}/payments/{payment}/reverse', [FinanceController::class, 'reverse'])->whereNumber('payment')->name('payments.reverse');
+                    Route::post('/{entry}/remind', [FinanceController::class, 'remind'])->name('remind');
+                });
+            });
 
             // EVENTS
             Route::prefix('/events')->middleware('can:access,comp,"speed|serc|serc_writer"')->group(function () {
@@ -342,6 +444,10 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                 Route::post('/scoring/{template}', [OrganisationScoringController::class, 'updateTemplate'])->whereNumber('template')->name('scoring.templates.update');
                 Route::delete('/scoring/{template}', [OrganisationScoringController::class, 'destroyTemplate'])->whereNumber('template')->name('scoring.templates.destroy');
 
+                Route::get('/entry-forms', [EntryFormTemplatesController::class, 'index'])->name('entry_forms');
+                Route::post('/entry-forms/{template}', [EntryFormTemplatesController::class, 'update'])->whereNumber('template')->name('entry_forms.update');
+                Route::delete('/entry-forms/{template}', [EntryFormTemplatesController::class, 'destroy'])->whereNumber('template')->name('entry_forms.destroy');
+
                 // Still /infractions, so old links work
                 Route::get('/infractions', [ViolationCodesController::class, 'index'])->name('violations');
                 Route::post('/infractions', [ViolationCodesController::class, 'store'])->name('violations.store');
@@ -353,16 +459,6 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
         Route::prefix('accounts')->group(function () {
             Route::get('search/{email}', [AccountController::class, 'search'])->name('accounts.search');
         });
-
-        Route::prefix('account')->group(function () {
-            Route::get('', [AccountController::class, 'edit'])->name('account');
-            Route::post('', [AccountController::class, 'update'])->name('account.update');
-            Route::put('password', [AccountController::class, 'updatePassword'])->name('account.password.update');
-            Route::delete('devices/{login}', [AccountController::class, 'signOutDevice'])->whereNumber('login')->name('account.devices.destroy');
-            Route::delete('devices', [AccountController::class, 'signOutOtherDevices'])->name('account.devices.destroy-others');
-        });
-
-
 
         Route::get('/comp/results/view-schema/{sheet}', [ResultSheetsController::class, 'old'])->name('manage.competitions.results.old.view-schema');
         Route::get('/comp/results/view-schema/{sheet}/print', [ResultsPrintoutController::class, 'old'])->defaults('kind', 'breakdown')->name('manage.competitions.results.old.print-breakdown');

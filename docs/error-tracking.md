@@ -61,7 +61,8 @@ Signed-in users are identified by ID only.
 Request bodies, query strings, headers, cookies, IP addresses, SQL bindings and stack frame variables aren't sent
 (`data_collection` in `config/sentry.php`, `beforeSend` in `resources/js/lib/sentry.ts`).
 
-An exception's message is still sent, and can hold personal data: a `QueryException`'s includes the query's values.
+An exception's message is still sent, and can hold personal data. A `QueryException`'s would include the
+query's values, so `config/database.php` masks them: set `mask_bindings_in_exception_messages` on any new connection.
 Keep names and emails out of messages you write.
 
 ## Logs

@@ -89,13 +89,37 @@ class ManagementAppTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_officials_only_get_the_digital_judge(): void
+    public function test_basic_accounts_get_my_entries_instead_of_management(): void
     {
         $official = User::factory()->create();
         $official->forceFill(['judge_only' => true])->save();
 
         $this->actingAs($official)
             ->get(route('manage.home'))
-            ->assertRedirectContains('judge.');
+            ->assertRedirect(route('manage.my_entries.index'))
+            ->assertSessionMissing('alert-error');
+
+        // anything else in Management says why
+        foreach (['/create', '/organisation/create', '/accounts/search/some'] as $path) {
+            $this->get($this->appUrl($path))
+                ->assertRedirect(route('manage.my_entries.index'))
+                ->assertSessionHas('alert-error');
+        }
+
+        $this->get(route('manage.my_entries.index'))
+            ->assertInertia(fn (Assert $page) => $page->component('Manage/MyEntries')->where('manage.isBasic', true));
+        $this->get(route('account'))->assertOk();
+    }
+
+    public function test_full_accounts_have_my_entries_too(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('manage.my_entries.index'))
+            ->assertInertia(fn (Assert $page) => $page->component('Manage/MyEntries')->where('manage.isBasic', false));
+    }
+
+    public function test_my_entries_needs_an_account(): void
+    {
+        $this->get(route('manage.my_entries.index'))->assertRedirect(route('login'));
     }
 }

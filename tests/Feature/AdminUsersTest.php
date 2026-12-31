@@ -70,11 +70,11 @@ class AdminUsersTest extends TestCase
                 // by name
                 ->where('users.0.name', 'Jamie Judge')
                 ->where('users.0.email', 'jamie@judges.test')
-                ->where('users.0.officialOnly', true)
+                ->where('users.0.basic', true)
                 ->where('users.0.admin', false)
                 ->where('users.0.url', route('manage.admin.users.show', $this->official))
                 ->where('users.1.name', 'Olive Organiser')
-                ->where('users.1.officialOnly', false)
+                ->where('users.1.basic', false)
                 ->where('users.2.name', 'Site Admin')
                 ->where('users.2.admin', true)
                 ->where('pagination.total', 3));
@@ -119,7 +119,7 @@ class AdminUsersTest extends TestCase
                 ->component('Admin/User')
                 ->where('user.name', 'Olive Organiser')
                 ->where('user.email', 'olive@example.com')
-                ->where('user.officialOnly', false)
+                ->where('user.basic', false)
                 ->has('competitions', 1)
                 ->where('competitions.0.name', 'Warwick 2026')
                 ->where('competitions.0.url', route('manage.admin.competitions.show', $warwick))

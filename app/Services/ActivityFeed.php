@@ -52,6 +52,18 @@ class ActivityFeed
 
     private const TITLES = [
         'COMPETITION_CREATED' => 'Competition created',
+        'ONLINE_ENTRY_SENT' => 'Online entry sent',
+        'ONLINE_ENTRY_WITHDRAWN' => 'Online entry withdrawn',
+        'ONLINE_ENTRY_ACCEPTED' => 'Online entry accepted',
+        'ONLINE_ENTRY_REMOVED' => 'Withdrawn online entry removed',
+        'ONLINE_ENTRY_SENT_BACK' => 'Online entry sent back',
+        'ONLINE_ENTRY_CHANGES_ALLOWED' => 'Online entry changes allowed',
+        'ONLINE_ENTRY_CHANGES_STOPPED' => 'Online entry changes stopped',
+        'ONLINE_ENTRY_DECLINED' => 'Online entry declined',
+        'ONLINE_ENTRY_CHANGE_DECLINED' => 'Online entry changes declined',
+        'PAYMENT_RECORDED' => 'Payment recorded',
+        'REFUND_RECORDED' => 'Refund recorded',
+        'PAYMENT_REVERSED' => 'Payment reversed',
         'EVENT_CREATED' => 'Event added',
         'EVENT_DELETED' => 'Event deleted',
         'HEATS_GENERATED' => 'Heats generated',

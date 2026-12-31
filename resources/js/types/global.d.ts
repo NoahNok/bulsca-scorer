@@ -30,6 +30,8 @@ declare module '@inertiajs/core' {
             // Management app pages only (manage.ts)
             manage?: {
                 isAdmin: boolean
+                // a Basic account, which can't use Management
+                isBasic: boolean
                 // full urls of the public site on the main domain
                 site: {
                     home: string

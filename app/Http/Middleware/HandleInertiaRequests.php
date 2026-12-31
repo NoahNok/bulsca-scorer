@@ -77,6 +77,8 @@ class HandleInertiaRequests extends Middleware
                 // last save's, which the layout would toast again
                 'manage' => Inertia::always([
                     'isAdmin' => (bool) $request->user()?->isAdmin(),
+                    // a Basic account can't use Management, so the header leaves its links out
+                    'isBasic' => (bool) $request->user()?->isJudgeOnly(),
                     // the public site is on the main domain, and route() would build these on app.
                     'site' => [
                         'home' => RouteHelpers::mainRoute('home'),

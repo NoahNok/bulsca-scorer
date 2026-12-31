@@ -19,7 +19,7 @@
         id: number;
         name: string;
         email: string;
-        officialOnly: boolean;
+        basic: boolean;
         admin: boolean;
         competitions: number;
         officiating: number;
@@ -53,7 +53,7 @@
                     <Link href={user.url} class={rowLink}>{user.name}</Link>
                     <span class="block text-sm text-v2-muted wrap-anywhere">{user.email}</span>
                 </td>
-                <td class="max-sm:hidden"><AccountBadges officialOnly={user.officialOnly} admin={user.admin} /></td>
+                <td class="max-sm:hidden"><AccountBadges basic={user.basic} admin={user.admin} /></td>
                 <td class="text-sm whitespace-nowrap text-v2-muted tabular-nums max-md:hidden">{user.competitions} competitions</td>
                 <td class="text-sm whitespace-nowrap text-v2-muted tabular-nums max-md:hidden">{user.officiating} officiating</td>
                 <td class="text-sm whitespace-nowrap text-v2-muted max-lg:hidden">{user.joined ? `Joined ${shortDate(user.joined)}` : ""}</td>

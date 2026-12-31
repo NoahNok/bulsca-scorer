@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\AbstractClasses\Entity;
+use App\Models\Club;
 use App\Models\Competition;
+use App\Models\CompetitionTeam;
 use App\Models\Orders\EntityEventSeed;
 use App\Models\SpeedResult;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 /**
  * What adding, changing or removing a competition's entries (clubs, teams, competitors) has to keep in
@@ -19,9 +22,56 @@ class CompetitionEntries
     public function __construct(private Competition $comp) {}
 
     /**
+     * Add a club, team or competitor, with its leagues, seed times and empty results.
+     *
+     * @param  string  $kind  club, team or competitor
+     * @param  int[]  $leagues
+     * @param  array<int|string, ?string>  $seeds  as saveSeeds() takes them
+     */
+    public function create(string $kind, array $attributes, array $leagues = [], array $seeds = []): Entity
+    {
+        $entity = Relation::getMorphedModel($kind)::create(['competition' => $this->comp->id] + $attributes);
+        $this->update($entity, [], $leagues, $seeds);
+        $this->created($entity);
+
+        return $entity;
+    }
+
+    /**
+     * @param  ?int[]  $leagues  null leaves them alone
+     */
+    public function update(Entity $entity, array $attributes, ?array $leagues = null, array $seeds = []): void
+    {
+        $entity->update($attributes);
+
+        if ($leagues !== null) {
+            $entity->leagues()->sync($leagues);
+        }
+        $this->saveSeeds($entity, $seeds);
+    }
+
+    /**
+     * Remove an entry and everything in it, one by one so each one's results go with it.
+     */
+    public function delete(Entity $entity): void
+    {
+        $inside = match (true) {
+            $entity instanceof Club => $entity->getTeams()->get(),
+            $entity instanceof CompetitionTeam => $entity->getCompetitors()->get(),
+            default => [],
+        };
+
+        foreach ($inside as $child) {
+            $this->delete($child);
+        }
+
+        $entity->delete();
+    }
+
+    /**
      * Give a new entry an empty result in each speed event that scores its kind of entry.
      */
-    public function created(Entity $entity): void
+    private function created(Entity $entity): void
     {
         foreach ($this->comp->getSpeedEvents as $event) {
             if (get_class($entity) != get_class($event->getScorableEntity())) {

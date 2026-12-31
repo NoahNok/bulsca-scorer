@@ -109,6 +109,8 @@ Route::get('search/{search}', [LandingController::class, 'search'])->name('searc
 Route::prefix('competition/{comp}')->group(function () {
     Route::get('', [LandingController::class, 'showCompetition'])->name('landing.competition');
     Route::get('heats-and-draws', [LandingController::class, 'showHeatsAndDraws'])->name('landing.competition.heats-draws');
+    // the link an Organiser shares for entering online
+    Route::get('enter', [LandingController::class, 'showEnter'])->name('landing.competition.enter');
 
 
     Route::prefix('results')->group(function () {

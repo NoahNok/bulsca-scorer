@@ -6,6 +6,7 @@ use App\Models\AccountInvite;
 use App\Models\Championship;
 use App\Models\Competition;
 use App\Models\DQCode;
+use App\Models\EntryFormTemplate;
 use App\Models\Event\ScoringSchema;
 use App\Models\Interfaces\IInvitable;
 use App\Models\PenaltyCode;
@@ -35,6 +36,7 @@ class Organisation extends Model implements IInvitable
             'speed' => 'Speeds',
             'results' => 'Results',
             'serc_writer' => 'SERC Writer',
+            'finance' => 'Finance',
         ]
     ];
 
@@ -282,6 +284,11 @@ class Organisation extends Model implements IInvitable
     public function scoringSchemas()
     {
         return $this->hasMany(ScoringSchema::class, 'organisation')->orderBy('name', 'asc');
+    }
+
+    public function entryFormTemplates()
+    {
+        return $this->hasMany(EntryFormTemplate::class, 'organisation')->orderBy('name');
     }
 
     public function resultSchemas()
