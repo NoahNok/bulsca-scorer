@@ -8,17 +8,17 @@
     import MultiSelect from "@/manage/components/MultiSelect.svelte";
     import { timeMask } from "@/manage/masks";
     import type { EntryFormShape, EntryItem } from "@/manage/types";
-    import { tick } from "svelte";
     import Self from "./EntryItemFields.svelte";
     import QuestionFields from "./QuestionFields.svelte";
     import { questionsFor } from "./questions";
-    import { childKind, eventsFor, KIND_LABEL, newItem, takesLeagues } from "./items";
+    import { childKind, eventsFor, focusName, KIND_LABEL, newItem, takesLeagues } from "./items";
 
     let {
         item,
         form,
         errors,
         onremove,
+        onnext,
         number,
     }: {
         item: EntryItem;
@@ -27,6 +27,8 @@
         errors: Record<string, string>;
         /** Left out when it can't be removed (the club) */
         onremove?: () => void;
+        /** Goes to the one after it, adding it if need be. Left out when there isn't one to go to */
+        onnext?: () => void;
         /** Its place in the list, for its label */
         number: number;
     } = $props();
@@ -35,11 +37,25 @@
     const child = $derived(childKind(form, item));
     const leagueOptions = $derived(form.leagues.map((league) => ({ value: String(league.id), label: league.name })));
 
-    async function add(kind: EntryItem["kind"]) {
+    function add(kind: EntryItem["kind"]) {
         const added = newItem(kind);
         item.children.push(added);
-        await tick();
-        document.getElementById(`${added.id}-name`)?.focus();
+        focusName(added);
+    }
+
+    /** The child at that place, or a new one after the last */
+    function goTo(kind: EntryItem["kind"], place: number) {
+        if (place < item.children.length) focusName(item.children[place]);
+        else add(kind);
+    }
+
+    /** Enter in the name goes on to the next name: what's inside this first, then what's after it */
+    function nextOnEnter(event: KeyboardEvent) {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        if (!item.name.trim()) return; // not a row of empty ones
+        if (child) goTo(child, 0);
+        else onnext?.();
     }
 
     const hints: Record<EntryItem["kind"], string | undefined> = {
@@ -59,7 +75,9 @@
             autocomplete="off"
             hint={form.levels[0] === "club" ? hints[item.kind] : undefined}
             error={errors[`${item.id}.name`]}
+            enterkeyhint="next"
             oninput={(event) => (item.name = event.currentTarget.value)}
+            onkeydown={nextOnEnter}
         />
         {#if takesLeagues(form, item)}
             <MultiSelect
@@ -110,7 +128,7 @@
     {#if child}
         <div class={["mt-5 flex flex-col", child === "team" && "gap-4"]}>
             {#each item.children as inside, i (inside.id)}
-                <Self item={inside} {form} {errors} number={i + 1} onremove={() => item.children.splice(i, 1)} />
+                <Self item={inside} {form} {errors} number={i + 1} onremove={() => item.children.splice(i, 1)} onnext={() => goTo(child, i + 1)} />
             {/each}
         </div>
         {#if errors[`${item.id}.children`]}<p class="v2-error mt-2" role="alert">{errors[`${item.id}.children`]}</p>{/if}

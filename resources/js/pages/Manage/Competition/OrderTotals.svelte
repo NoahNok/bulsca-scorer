@@ -1,7 +1,8 @@
 <!--
     What online entries have asked for (manage.competitions.online_entries.order_totals), under Online entries in
     CompetitionLayout: a count for each answer, or the answers themselves when they're written, to place orders
-    from. While entries are waiting for review, what they'd add is beside what's accepted. Also a CSV.
+    from. While entries are waiting for review, what they'd add is beside what's accepted. Also as a CSV, and another
+    with a row for each person.
 -->
 <script lang="ts">
     import { plural } from "@/lib/plural";
@@ -21,6 +22,7 @@
         waiting,
         answersDeleted,
         csvUrl,
+        peopleCsvUrl,
     }: {
         competition: CompetitionHeader;
         /** Clubs, teams and competitors */
@@ -30,6 +32,7 @@
         waiting: number;
         answersDeleted: boolean;
         csvUrl: string;
+        peopleCsvUrl: string;
     } = $props();
 
     const anyEntered = $derived(entered.some((kind) => kind.accepted || kind.pending));
@@ -78,7 +81,10 @@
     lead="What people have asked for in online entries. Anything you added by hand isn't counted."
 >
     {#snippet actions()}
-        {#if anyEntered || questions.length > 0}<a href={csvUrl} class="v2-btn" download>Download CSV</a>{/if}
+        {#if anyEntered || questions.length > 0}
+            <a href={peopleCsvUrl} class="v2-btn" download>Who asked for what (CSV)</a>
+            <a href={csvUrl} class="v2-btn" download>Totals (CSV)</a>
+        {/if}
     {/snippet}
 </PageHeading>
 

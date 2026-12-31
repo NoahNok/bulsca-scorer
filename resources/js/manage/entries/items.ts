@@ -1,4 +1,5 @@
 import type { EntryFormShape, EntryItem } from "@/manage/types";
+import { tick } from "svelte";
 
 export const KIND_LABEL: Record<EntryItem["kind"], string> = { club: "Club", team: "Team", competitor: "Competitor" };
 
@@ -9,6 +10,20 @@ function newId(): string {
 
 export function newItem(kind: EntryItem["kind"]): EntryItem {
     return { id: newId(), kind, name: "", leagues: [], seeds: {}, answers: {}, children: [] };
+}
+
+/** Its name box, once it's on the page */
+export async function focusName(item: EntryItem) {
+    await tick();
+    document.getElementById(`${item.id}-name`)?.focus();
+}
+
+/** Teams with nobody in them yet, on a form that asks who's in each */
+export function emptyTeams(form: EntryFormShape, items: EntryItem[]): EntryItem[] {
+    return items.flatMap((item) => [
+        ...(item.kind === "team" && childKind(form, item) && item.children.length === 0 ? [item] : []),
+        ...emptyTeams(form, item.children),
+    ]);
 }
 
 /** The server's items as the page edits them: its own copy, with no seeds or answers as {} rather than PHP's [] */

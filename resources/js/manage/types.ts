@@ -207,6 +207,8 @@ export type EntryFormShape = {
     /** For each club, team and competitor, in pence. Null when it's free */
     fees: Record<EntryItem["kind"], number | null>;
     howToPay: string | null;
+    /** The Organiser's email, for questions */
+    contact: string | null;
     /** Y-m-d */
     payBy: string | null;
     /** The day, in words */

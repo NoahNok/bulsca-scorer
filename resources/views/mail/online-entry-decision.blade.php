@@ -14,9 +14,15 @@
 
 {{ $text }}
 
+@if ($payment)
+@include('mail.partials.payment')
+@endif
+
 <x-mail::button :url="$url">
     View your entry
 </x-mail::button>
+
+@include('mail.partials.contact')
 
 Thanks,<br>
 {{ config('app.name') }}

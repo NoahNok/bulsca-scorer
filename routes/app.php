@@ -189,6 +189,7 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                     Route::post('/accept-all', [OnlineEntriesController::class, 'acceptAll'])->name('accept_all');
                     Route::get('/order-totals', [OnlineEntriesController::class, 'orderTotals'])->name('order_totals');
                     Route::get('/order-totals.csv', [OnlineEntriesController::class, 'orderTotalsCsv'])->name('order_totals.csv');
+                    Route::get('/people.csv', [OnlineEntriesController::class, 'peopleCsv'])->name('people.csv');
                     Route::get('/{entry}', [OnlineEntriesController::class, 'show'])->name('show');
                     Route::post('/{entry}/accept', [OnlineEntriesController::class, 'accept'])->name('accept');
                     Route::post('/{entry}/send-back', [OnlineEntriesController::class, 'sendBack'])->name('send_back');

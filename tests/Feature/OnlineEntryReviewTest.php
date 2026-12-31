@@ -471,4 +471,21 @@ class OnlineEntryReviewTest extends TestCase
         $this->actingAs($this->organiser)->get(route('manage.competitions.entries', $this->comp))
             ->assertInertia(fn (Assert $page) => $page->where('onlineEntries.waiting', 1)->where('entryForm', null));
     }
+
+    public function test_the_overview_says_how_many_are_waiting(): void
+    {
+        $this->comp->addAccount($this->organiser, ['view', 'teams']);
+        $overview = fn (User $user, mixed $expected) => $this->actingAs($user)->get(route('comps.view', $this->comp))
+            ->assertInertia(fn (Assert $page) => $page->where('toReview', $expected));
+        $viewer = User::factory()->create();
+        $this->comp->addAccount($viewer, ['view', 'finance']);
+
+        $overview($this->organiser, null);
+        $entry = $this->send($this->bath());
+        $overview($this->organiser, ['count' => 1, 'url' => route('manage.competitions.online_entries', $this->comp)]);
+        $overview($viewer, null);
+
+        $this->decide($entry);
+        $overview($this->organiser, null);
+    }
 }

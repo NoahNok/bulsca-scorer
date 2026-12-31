@@ -38,6 +38,7 @@ class EntryForm extends Model
         'keep_months' => 6,
         'remind_unsent' => true,
         'remind_sent_back' => true,
+        'remind_waiting' => true,
         'remind_closed' => true,
         'remind_payment' => true,
     ];
@@ -55,10 +56,12 @@ class EntryForm extends Model
         'ask_seeds' => 'boolean',
         'remind_unsent' => 'boolean',
         'remind_sent_back' => 'boolean',
+        'remind_waiting' => 'boolean',
         'remind_closed' => 'boolean',
         'remind_payment' => 'boolean',
         'pay_by' => 'date',
         'closed_email_for' => 'datetime',
+        'waiting_email_at' => 'datetime',
     ];
 
     // only given to Organisers, on purpose

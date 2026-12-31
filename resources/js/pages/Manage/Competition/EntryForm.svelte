@@ -49,6 +49,7 @@
             ask_leagues: boolean;
             ask_seeds: boolean;
             intro: string | null;
+            contact_email: string | null;
             club_limit: number | null;
             team_limit: number | null;
             competitor_limit: number | null;
@@ -63,6 +64,7 @@
             keep_months: number;
             remind_unsent: boolean;
             remind_sent_back: boolean;
+            remind_waiting: boolean;
             remind_closed: boolean;
             remind_payment: boolean;
         };
@@ -249,6 +251,9 @@
                     <span id="ef-intro-hint" class="v2-hint">Shown to anyone with the link, before they sign in.</span>
                     {#if errors.intro}<span class="v2-error">{errors.intro}</span>{/if}
                 </div>
+                <div class="mt-5 max-w-sm">
+                    <Field id="ef-contact_email" name="contact_email" type="email" label="Contact email" value={form.contact_email ?? ""} maxlength={255} autocomplete="off" hint="For questions about entering. Shown to anyone with the link, and in emails about each entry." error={errors.contact_email} />
+                </div>
             </section>
 
             <section class={section} aria-labelledby="ef-prices">
@@ -325,6 +330,7 @@
                 <p class={lead}>Sent between 09:00 and 20:00. People can turn off their own.</p>
                 <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it." />
                 <Switch name="remind_sent_back" label="Entries you sent back" checked={form.remind_sent_back} hint="After 3 days, and 1 day before entries close, if they haven't sent it again." />
+                <Switch name="remind_waiting" label="Entries to review" checked={form.remind_waiting} hint="To everyone who can review entries, once a day at most, when something new is waiting." />
                 <Switch name="remind_closed" label="When entries close" checked={form.remind_closed} hint="To everyone who can review entries, with what's waiting." />
                 <Switch name="remind_payment" label="Payment" checked={form.remind_payment} hint="7 days before the day to pay by, on it, and 7 days after, to anyone with something left to pay, whether or not you've accepted their entry." />
             </section>

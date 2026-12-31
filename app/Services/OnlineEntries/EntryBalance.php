@@ -2,8 +2,10 @@
 
 namespace App\Services\OnlineEntries;
 
+use App\Models\EntryForm;
 use App\Models\OnlineEntry;
 use App\Models\OnlineEntryRevision;
+use App\Support\Money;
 
 /**
  * What an Online entry comes to, what's been paid and what's left, in pence. It goes by what they last sent,
@@ -96,6 +98,25 @@ class EntryBalance
         }
 
         return $this->accepted !== null || ($this->entry->status === 'sent' && !$this->entry->getCompetition->isOver());
+    }
+
+    /** For an email, once there's something to pay */
+    public function forEmail(): ?array
+    {
+        if ($this->toPay() === 0) {
+            return null;
+        }
+
+        $form = $this->entry->getCompetition->entryForm;
+
+        return [
+            'toPay' => Money::format($this->toPay()),
+            'paid' => $this->paid > 0 ? Money::format($this->paid) : null,
+            'howToPay' => $form?->how_to_pay,
+            'payBy' => $form?->pay_by?->format('l j F Y'),
+            'late' => $form?->pay_by && $form->pay_by->toDateString() < now(EntryForm::TIMEZONE)->toDateString(),
+            'accepted' => $this->accepted !== null,
+        ];
     }
 
     /** For a page: amounts in pence */

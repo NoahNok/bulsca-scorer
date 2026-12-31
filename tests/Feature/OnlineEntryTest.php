@@ -389,7 +389,7 @@ class OnlineEntryTest extends TestCase
         $this->comp->addAccount($organiser, ['owner']);
         $this->entry();
         $save = fn ($enters) => $this->actingAs($organiser)->post(route('manage.competitions.entry_form.update', $this->comp), [
-            'enabled' => 1, 'closes_at' => '2026-06-20T18:00', 'enters' => $enters, 'needs_code' => 0, 'ask_competitors' => 1, 'ask_leagues' => 0,
+            'enabled' => 1, 'closes_at' => '2026-06-20T18:00', 'enters' => $enters, 'contact_email' => 'ask@example.com', 'needs_code' => 0, 'ask_competitors' => 1, 'ask_leagues' => 0,
         ]);
 
         $save('team')->assertSessionHasErrors('enters');

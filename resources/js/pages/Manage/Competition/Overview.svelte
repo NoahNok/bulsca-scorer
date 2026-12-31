@@ -1,10 +1,12 @@
 <!--
-    A competition's Overview (comps.view), in CompetitionLayout: its events by the access you have, and for
+    A competition's Overview (comps.view), in CompetitionLayout: online entries to review, its events by the access you have, and for
     its Organisers links to Settings and the activity log and the Digital Judge panel (PIN, QR code,
     releasing the SERCs).
 -->
 <script lang="ts">
     import { confirm } from "@/lib/confirm";
+    import { plural } from "@/lib/plural";
+    import Alert from "@/manage/components/Alert.svelte";
     import EmptyState from "@/manage/components/EmptyState.svelte";
     import SidebarPage from "@/manage/components/SidebarPage.svelte";
     import RowTable, { rowLink } from "@/manage/components/RowTable.svelte";
@@ -13,12 +15,15 @@
 
     let {
         competition,
+        toReview,
         events,
         addEventUrl,
         digitalJudge,
         links,
     }: {
         competition: CompetitionHeader;
+        /** Online entries waiting for them. Null when there's nothing to do */
+        toReview: { count: number; url: string } | null;
         /** Null without access to any events */
         events: (CompetitionEvent & { url: string; digitalJudge: boolean })[] | null;
         addEventUrl: string;
@@ -96,7 +101,13 @@
 
 <SidebarPage>
     <div class="flex flex-col gap-10">
-        {#if !events && !links}
+        {#if toReview}
+            <Alert tone="info" title="{plural(toReview.count, 'online entry', 'online entries')} to review">
+                <Link href={toReview.url} class="v2-link-inline">Go to Online entries</Link>
+            </Alert>
+        {/if}
+
+        {#if !events && !links && !toReview}
             <!-- Access that covers only the Overview: nothing else here to show -->
             <EmptyState>
                 Your access to this competition doesn't include anything shown here. Ask one of its Organisers if you need

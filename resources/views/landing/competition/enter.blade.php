@@ -20,7 +20,7 @@
 
             @if ($form->status() === 'closed')
                 <p class="v2-empty">Entries closed on {{ $form::inWords($form->closes_at) }}. Contact the Organiser if you still
-                    want to enter.</p>
+                    want to enter{!! $form->contact_email ? ', at <a href="mailto:' . e($form->contact_email) . '" class="v2-link">' . e($form->contact_email) . '</a>' : '' !!}.</p>
                 <p class="mt-3"><a href="{{ route('manage.my_entries.index') }}" class="v2-link">See your entries</a></p>
             @elseif ($form->status() === 'scheduled')
                 <p class="v2-empty">Entries open on {{ $form::inWords($form->opens_at) }}. Come back to this page then.</p>
@@ -89,6 +89,10 @@
                 @endif
                 <dt>Closes</dt>
                 <dd>{{ $form::inWords($form->closes_at) }} (UK time)</dd>
+                @if ($form->contact_email)
+                    <dt>Questions?</dt>
+                    <dd><a href="mailto:{{ $form->contact_email }}" class="v2-link wrap-anywhere">{{ $form->contact_email }}</a></dd>
+                @endif
             </dl>
         </section>
     </div>

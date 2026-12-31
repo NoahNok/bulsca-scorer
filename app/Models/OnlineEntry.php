@@ -20,7 +20,7 @@ class OnlineEntry extends Model
 
     protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at'];
 
-    protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'names_removed_at' => 'datetime'];
+    protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'waiting_since' => 'datetime', 'names_removed_at' => 'datetime'];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -70,6 +70,12 @@ class OnlineEntry extends Model
     {
         return $query->whereNull('names_removed_at')->where(fn ($query) => $query->where('status', 'sent')
             ->orWhere(fn ($query) => $query->where('status', 'withdrawn')->whereNotNull('accepted_revision')));
+    }
+
+    /** What counts towards orders: in the competition, or could be once it's reviewed */
+    public function scopeAcceptedOrWaiting($query)
+    {
+        return $query->where(fn ($query) => $query->whereNotNull('accepted_revision')->orWhere(fn ($query) => $query->needsReview()));
     }
 
     public function needsReview(): bool
