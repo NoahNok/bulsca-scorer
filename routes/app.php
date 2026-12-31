@@ -19,6 +19,7 @@ use App\Http\Controllers\Manage\CompetitionEventsController;
 use App\Http\Controllers\Manage\CompetitionOfficialsController;
 use App\Http\Controllers\Manage\EntryFormController;
 use App\Http\Controllers\Manage\EntryFormTemplatesController;
+use App\Http\Controllers\Manage\EntryPeopleController;
 use App\Http\Controllers\Manage\EntryQuestionsController;
 use App\Http\Controllers\Manage\FinanceController;
 use App\Http\Controllers\Manage\EntryRemindersController;
@@ -75,8 +76,21 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
             Route::get('/start/{comp}', [MyEntriesController::class, 'start'])->name('start');
             Route::post('/start/{comp}', [MyEntriesController::class, 'store'])->name('store');
 
+            // helping with someone else's, from the link in the invite's email
+            Route::prefix('/invites/{invite}')->name('invites.')->group(function () {
+                $gone = fn () => EntryPeopleController::noLongerValid();
+                Route::get('', [EntryPeopleController::class, 'show'])->name('show')->missing($gone);
+                Route::post('/accept', [EntryPeopleController::class, 'accept'])->name('accept')->missing($gone);
+                Route::post('/decline', [EntryPeopleController::class, 'decline'])->name('decline')->missing($gone);
+            });
+
             Route::prefix('/{entry}')->group(function () {
                 Route::get('', [MyEntriesController::class, 'show'])->name('show');
+                // it emails whoever they type, so not many
+                Route::post('/people', [EntryPeopleController::class, 'invite'])->name('people.invite')->middleware('throttle:20,60');
+                Route::delete('/people/{user}', [EntryPeopleController::class, 'remove'])->name('people.remove');
+                Route::post('/people/{user}/hand-over', [EntryPeopleController::class, 'handOver'])->name('people.hand_over');
+                Route::delete('/people/invites/{invite}', [EntryPeopleController::class, 'cancelInvite'])->name('people.cancel_invite');
                 Route::put('', [MyEntriesController::class, 'update'])->name('update');
                 Route::post('/read-list', [MyEntriesController::class, 'readList'])->name('read_list')->middleware('throttle:60,1');
                 Route::post('/send', [MyEntriesController::class, 'send'])->name('send')->middleware('throttle:20,10');

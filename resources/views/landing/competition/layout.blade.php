@@ -1,6 +1,7 @@
 {{--
     Shell for a competition's public pages: its name, date, venue, Championship and Organisation logo, the page
-    tabs (Info, Heats & Draws, Results; the SERC breakdown counts as Results), Follow live when it's live today,
+    tabs (Info, Heats & Draws, Results; the SERC breakdown counts as Results), Enter while entries are open (unless its Entry form
+    leaves it out), Follow live when it's live today,
     and the Organisers' status message. Pages fill @section('comp-content').
 --}}
 @extends('landing.v2.layout')
@@ -14,6 +15,7 @@
     ];
     $championship = $comp->championship;
     $org = $comp->getOrganisation;
+    $canEnter = $comp->show_competition && $comp->entryForm?->show_enter && $comp->entryForm->isOpen() && $route !== 'landing.competition.enter';
 @endphp
 
 @section('content')
@@ -53,6 +55,9 @@
                     <a href="{{ $url }}"{!! $current ? ' aria-current="page"' : '' !!}>{{ $label }}</a>
                 @endforeach
             </nav>
+            @if ($canEnter)
+                <a href="{{ route('landing.competition.enter', $comp->getSlug()) }}" class="v2-btn v2-btn-primary v2-btn-sm">Enter</a>
+            @endif
             @if ($comp->isLiveToday())
                 <a href="{{ route('live', ['comp' => $comp->id]) }}" class="v2-btn v2-btn-primary v2-btn-sm">
                     <span class="v2-dot is-live" aria-hidden="true"></span> Follow live</a>

@@ -1,12 +1,12 @@
 <!--
-    The "Decline this invite?" modal both Invite pages ask before declining: declining deletes the invite, so
-    only an Organiser sending a new one undoes it. Open it with `open()` through bind:this.
+    The "Decline this invite?" modal the Invite pages ask before declining: declining deletes the invite, so
+    only sending a new one undoes it. Open it with `open()` through bind:this.
 -->
 <script lang="ts">
     import type { RouteDefinition } from "@/wayfinder";
     import { router } from "@inertiajs/svelte";
 
-    let { action }: { action: RouteDefinition<"post"> } = $props();
+    let { action, from = "The Organiser" }: { action: RouteDefinition<"post">; /** Who'd have to ask again */ from?: string } = $props();
 
     let dialog = $state<HTMLDialogElement>();
     let declining = $state(false);
@@ -31,7 +31,7 @@
     onclick={(e) => e.target === dialog && dialog.close()}
 >
     <h2 id="decline-title">Decline this invite?</h2>
-    <p>This deletes the invite. The Organiser will need to send a new one if you change your mind.</p>
+    <p>This deletes the invite. {from} will need to send a new one if you change your mind.</p>
     <div class="v2-modal-actions">
         <button type="button" class="v2-btn" onclick={() => dialog?.close()}>Keep invite</button>
         <button type="button" class="v2-btn v2-btn-danger" disabled={declining} onclick={decline}>Decline invite</button>

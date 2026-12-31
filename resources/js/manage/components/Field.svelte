@@ -1,5 +1,6 @@
 <!--
     A v2 field (.v2-field): label, input, hint and error, with aria-invalid and aria-describedby wired up.
+    `hideLabel` keeps the label for screen readers only, for rows of the same field.
     A password field gets a show/hide button. Give it a maska `mask` to fill in a format as it's typed.
 -->
 <script lang="ts">
@@ -16,6 +17,7 @@
         error,
         hint,
         mask,
+        hideLabel = false,
         ...rest
     }: {
         id: string;
@@ -25,6 +27,7 @@
         error?: string;
         hint?: string;
         mask?: MaskInputOptions;
+        hideLabel?: boolean;
     } & Omit<HTMLInputAttributes, "id" | "value" | "type"> = $props();
 
     let shown = $state(false);
@@ -38,7 +41,7 @@
 </script>
 
 <div class="v2-field">
-    <label for={id}>{label}</label>
+    <label for={id} class={hideLabel ? "sr-only" : undefined}>{label}</label>
     <div class="relative flex">
         <input
             {id}

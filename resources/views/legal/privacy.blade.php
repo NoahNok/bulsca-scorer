@@ -28,6 +28,10 @@
             sent it, and the organiser's decision and any note to you (contract). Your draft saves as you go. The
             organiser can't see it until you send it, only how many drafts there are. You can copy one you've sent into
             another competition's entry form, which makes a new draft there.</li>
+        <li><strong>Sharing an online entry:</strong> you can invite others by email to help with your entry. We keep the
+            email address you give until they answer, you cancel, or the competition is over, and email them your name and
+            the competition's. Once they accept, everyone on the entry can see and change all of it, and see each
+            other's names and email addresses (contract, and for people you invite, legitimate interests).</li>
         <li><strong>Payments for online entries:</strong> we don't take payments, so we never have your card or bank
             details. The organiser can record the amount and date of each payment they receive for your entry and each refund, with a
             note, and we keep who recorded or reversed it. Each entry has a random reference to pay with,
@@ -66,14 +70,14 @@
     <p>Organisers can add their own questions to an entry form, such as food orders, shirt sizes or how many are coming to
         a social. They decide what to ask and are the controller for the answers. Some answers can be sensitive, like a
         dietary need that reveals someone's health or religion, so only the competition's organisers, anyone they've
-        given access to its entries, and the person who sent the entry can see them. Someone given access only to its
+        given access to its entries, and the people on the entry can see them. Someone given access only to its
         finances sees what each entry is charged for, which includes answers that have a price. They're never published, put in
         emails or shown in a competition's activity, and we delete them after the competition (see "How long we keep
         it").</p>
 
     <h3>Who sees an online entry</h3>
     <p>Once you send one, the competition's organisers, and anyone they've given access to its entries, can see what's in
-        it, with your name and email address. Anyone they've given access to its finances can see your name and email
+        it, with your name and email address, and those of anyone you've shared it with. Anyone they've given access to its finances can see your name and email
         address, what your entry is called (its clubs, or its first teams or competitors), what it's charged for and
         what's been paid. You see your payments, but not the organiser's notes on them. None of it is public. If they accept it, the clubs, teams and competitors in it
         become part of the competition, and are published as described below.</p>

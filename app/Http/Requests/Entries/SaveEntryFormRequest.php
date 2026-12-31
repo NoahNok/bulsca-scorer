@@ -32,6 +32,7 @@ class SaveEntryFormRequest extends FormRequest
 
         return [
             'enabled' => ['required', 'boolean'],
+            'show_enter' => ['sometimes', 'boolean'],
             'opens_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             // there's always an end to it, so one can't be left open by accident
             'closes_at' => [

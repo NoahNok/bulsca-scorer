@@ -4,7 +4,7 @@ import { tick } from "svelte";
 export const KIND_LABEL: Record<EntryItem["kind"], string> = { club: "Club", team: "Team", competitor: "Competitor" };
 
 /** Not crypto.randomUUID, which plain http (a phone on the LAN in development) doesn't have */
-function newId(): string {
+export function newId(): string {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -14,8 +14,24 @@ export function newItem(kind: EntryItem["kind"]): EntryItem {
 
 /** Its name box, once it's on the page */
 export async function focusName(item: EntryItem) {
+    await focusField(`${item.id}-name`);
+}
+
+/** Focuses one of the form's fields by its id, unfolding the team it's in */
+export async function focusField(id: string) {
     await tick();
-    document.getElementById(`${item.id}-name`)?.focus();
+    const field = document.getElementById(id);
+    for (let fold = field?.closest("details"); fold; fold = fold.parentElement?.closest("details")) fold.open = true;
+    field?.focus();
+}
+
+export function countCompetitors(items: EntryItem[]): number {
+    return items.reduce((count, item) => count + (item.kind === "competitor" ? 1 : 0) + countCompetitors(item.children), 0);
+}
+
+/** Something's wrong with it, or with anything in it. Errors are by "<item id>.<field>" */
+export function hasErrors(item: EntryItem, errors: Record<string, string>): boolean {
+    return Object.keys(errors).some((key) => key.startsWith(`${item.id}.`)) || item.children.some((child) => hasErrors(child, errors));
 }
 
 /** Teams with nobody in them yet, on a form that asks who's in each */

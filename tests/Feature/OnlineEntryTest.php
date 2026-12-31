@@ -331,6 +331,45 @@ class OnlineEntryTest extends TestCase
         $this->assertNull($entry->note);
     }
 
+    public function test_a_page_cant_save_over_what_another_one_saved(): void
+    {
+        $entry = $this->entry();
+        $version = $entry->draftVersion();
+        $save = function (string $editor, string $team) use ($entry, &$version) {
+            return $this->putJson(route('manage.my_entries.update', $entry), ['items' => $this->club($team), 'version' => $version, 'editor' => $editor]);
+        };
+
+        // both opened the same draft. One goes on saving, though its version is now an old one
+        $save('one', 'A')->assertOk();
+        $save('one', 'B')->assertOk();
+        $save('two', 'C')->assertConflict();
+        $this->post(route('manage.my_entries.send', $entry), ['items' => $this->club('C'), 'confirmed' => 1, 'version' => $version, 'editor' => 'two'])
+            ->assertSessionHasErrors('changed');
+        $this->assertSame('B', $entry->refresh()->draft[0]['children'][0]['name']);
+
+        // once it's reloaded it can
+        $version = $entry->draftVersion();
+        $save('two', 'C')->assertOk();
+        $save('one', 'D')->assertConflict();
+    }
+
+    public function test_public_pages_have_an_enter_button_while_entries_are_open(): void
+    {
+        $url = route('landing.competition.enter', $this->comp->getSlug());
+        $info = fn () => $this->get(route('landing.competition', $this->comp->getSlug()))->assertOk();
+
+        $info()->assertDontSee($url); // private
+        $this->comp->forceFill(['show_competition' => true])->save();
+        $info()->assertSee($url);
+        $this->form->update(['show_enter' => false]);
+        $info()->assertDontSee($url);
+        $this->get($url)->assertOk();
+        $this->form->update(['show_enter' => true, 'closes_at' => '2026-05-20 17:00:00']);
+        $info()->assertDontSee($url);
+        $this->form->update(['closes_at' => '2026-06-20 17:00:00', 'enabled' => false]);
+        $info()->assertDontSee($url);
+    }
+
     public function test_each_entry_has_a_reference_to_pay_with(): void
     {
         $this->form->update(['team_price' => 2500, 'how_to_pay' => 'Bank transfer']);

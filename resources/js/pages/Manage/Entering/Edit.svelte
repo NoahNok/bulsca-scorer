@@ -11,9 +11,10 @@
     import Alert from "@/manage/components/Alert.svelte";
     import UnsavedChanges from "@/manage/components/UnsavedChanges.svelte";
     import EntryItemFields from "@/manage/entries/EntryItemFields.svelte";
+    import EntryPeople, { type People } from "@/manage/entries/EntryPeople.svelte";
     import EntryListDialog from "@/manage/entries/EntryListDialog.svelte";
     import EntryItemList from "@/manage/entries/EntryItemList.svelte";
-    import { editable, emptyTeams, focusName, KIND_LABEL, newItem } from "@/manage/entries/items";
+    import { countCompetitors, editable, emptyTeams, focusField, focusName, KIND_LABEL, newId, newItem } from "@/manage/entries/items";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
     import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
     import PriceLines from "@/manage/entries/PriceLines.svelte";
@@ -22,6 +23,7 @@
     import type { Answers, EntryBalance, EntryFormShape, EntryItem, EntryQuestion, OnlineEntryStatus, PriceLine } from "@/manage/types";
     import { entry_form } from "@/routes/manage/competitions";
     import { index } from "@/routes/manage/my_entries";
+    import { HttpResponseError } from "@inertiajs/core";
     import { Link, router, useHttp } from "@inertiajs/svelte";
     import { onDestroy, tick } from "svelte";
 
@@ -34,6 +36,7 @@
         sent,
         payment,
         copied,
+        people,
         remindersUrl,
         preview,
     }: {
@@ -43,6 +46,12 @@
             id: string;
             /** To put on a payment for it. Made up in a preview */
             reference: string;
+            /** Which draft this is, to notice one saved somewhere else since */
+            version: string;
+            /** A helper can't delete it or take the names out */
+            isOwner: boolean;
+            /** Who last sent it. Null when it could only be them */
+            sentBy: string | null;
             status: OnlineEntryStatus;
             /** From the Organiser, with their last decision */
             note: string | null;
@@ -70,6 +79,8 @@
         payment: (EntryBalance & { accepted: boolean; payments: { id: number; /** Below nothing for a refund */ amount: number; paidOn: string }[] }) | null;
         /** Just made from a past entry, with what didn't carry over. Gone on the next visit */
         copied: { lost: string[] } | null;
+        /** Who can change it. Null in a preview */
+        people: People | null;
         /** Null in a preview */
         remindersUrl: string | null;
         preview: boolean;
@@ -89,11 +100,19 @@
     // svelte-ignore state_referenced_locally
     let savedText = $state(JSON.stringify([editable(saved), { ...savedAnswers }]));
     const text = $derived(JSON.stringify([items, answers]));
-    const dirty = $derived(!preview && entry.canEdit && text !== savedText);
+    // Someone else, or another tab, has saved over what this page started from: nothing more is saved from here
+    let conflict = $state(false);
+    const dirty = $derived(!preview && !conflict && entry.canEdit && text !== savedText);
     let changed = $state(false);
     let failed = $state(false);
 
-    const http = useHttp().transform(() => ({ items: $state.snapshot(items), answers: $state.snapshot(answers) }));
+    // This page's own id, so its own saves aren't taken for someone else's
+    const editor = newId();
+    // The draft this page's copy came from. Not entry.version, which also comes back from things that leave the copy as it is
+    // svelte-ignore state_referenced_locally
+    let version = entry.version;
+
+    const http = useHttp().transform(() => ({ items: $state.snapshot(items), answers: $state.snapshot(answers), version, editor }));
     let saving = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -117,7 +136,8 @@
             await http.put(update(entry.id).url);
             savedText = sent;
             failed = false;
-        } catch {
+        } catch (error) {
+            if (error instanceof HttpResponseError && error.response.status === 409) return showConflict();
             failed = true;
         } finally {
             saving = false;
@@ -129,7 +149,18 @@
         }
     }
 
-    const saveState = $derived(failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
+    async function showConflict() {
+        conflict = true;
+        const ok = await confirm({
+            title: "This entry has been changed somewhere else",
+            description: "Someone else on it, or another tab, has saved changes since you opened it. Reload to see them. Anything you've just changed here isn't saved.",
+            confirmLabel: "Reload",
+            cancelLabel: "Not yet",
+        });
+        if (ok) location.reload();
+    }
+
+    const saveState = $derived(conflict ? "Not saved. Reload to carry on." : failed ? "Not saved. Trying again…" : dirty ? "Saving…" : changed ? "Saved" : "");
     const hasUnsent = $derived(entry.sentAt !== null && entry.status !== "withdrawn" && (changed || entry.unsentChanges));
 
     // What it comes to now. The server works it out again, and won't take it if they don't agree
@@ -163,6 +194,9 @@
         document.getElementById("summary")?.focus({ preventScroll: true });
     }
 
+    // A big club would be a lot of scrolling
+    const foldTeams = $derived(countCompetitors(items) > 20);
+
     function addItem() {
         const added = newItem(form.levels[0]);
         items.push(added);
@@ -185,15 +219,15 @@
     }
 
     async function showErrors(found: Record<string, string>) {
+        if (found.changed) return showConflict();
         errors = found;
         const count = Object.keys(found).length;
         toastError("Not sent yet", count === 1 ? "There's something to put right." : `There are ${count} things to put right.`);
-        await tick();
-        document.getElementById(Object.keys(found)[0].replaceAll(".", "-"))?.focus();
+        await focusField(Object.keys(found)[0].replaceAll(".", "-"));
     }
 
     async function submit() {
-        if (preview || sending) return;
+        if (preview || sending || conflict) return;
 
         // names can come later, but it's easy to miss one. Not when it wouldn't be sent anyway
         const empty = emptyTeams(form, items);
@@ -213,11 +247,12 @@
         const submitted = text;
         router.post(
             send(entry.id),
-            { items: $state.snapshot(items), answers: $state.snapshot(answers), confirmed, total },
+            { items: $state.snapshot(items), answers: $state.snapshot(answers), confirmed, total, version, editor },
             {
                 onStart: () => (sending = true),
                 onSuccess: () => {
                     savedText = submitted;
+                    version = entry.version;
                     errors = {};
                     changed = text !== submitted; // typed while it was sending
                     confirmed = false;
@@ -277,6 +312,7 @@
                     items = editable(saved);
                     answers = { ...savedAnswers };
                     savedText = JSON.stringify([items, answers]);
+                    version = entry.version;
                     errors = {};
                     changed = false;
                     confirmed = false;
@@ -351,7 +387,7 @@
             {:else if entry.status === "sent_back"}
                 <Alert tone="warning" title="The Organiser asked for changes">{entry.note ?? "Change your entry, then send it again."}</Alert>
             {:else if entry.status === "sent"}
-                <Alert tone="success" title="Sent {entry.sentAt}">
+                <Alert tone="success" title="Sent {entry.sentAt}{entry.sentBy ? ` by ${entry.sentBy}` : ''}">
                     {entry.inCompetition
                         ? "What the Organiser accepted before stands until they accept this."
                         : "You're not in the competition until the Organiser accepts it."}
@@ -370,7 +406,7 @@
                 <Alert tone="info" title="Withdrawn">{entry.inCompetition ? "The Organiser still has to take it out of the competition. " : ""}{entry.canEdit ? "You can send it again until entries close." : ""}</Alert>
             {/if}
             {#if hasUnsent && entry.canEdit}
-                <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
+                <Alert tone="warning" title={people && people.accounts.length > 1 ? "There are changes that haven't been sent" : "You have changes you haven't sent"}>What you last sent still stands until you do.</Alert>
             {/if}
             {#if !entry.canEdit && !entry.namesRemoved && !entry.answersDeleted && entry.status !== "declined"}
                 <Alert tone="info">
@@ -400,6 +436,7 @@
                         {form}
                         {errors}
                         number={i + 1}
+                        {foldTeams}
                         onremove={item.kind !== "club" && items.length > 1 ? () => items.splice(i, 1) : undefined}
                         onnext={() => next(i)}
                     />
@@ -444,7 +481,7 @@
                 {#if errors.confirmed}<p id="confirmed-error" class="v2-error mt-2" role="alert">{errors.confirmed}</p>{/if}
 
                 <div class="mt-6 flex flex-wrap items-center gap-4">
-                    <button type="button" class="v2-btn v2-btn-primary" disabled={preview || sending} onclick={submit}>{entry.sentAt ? "Send again" : "Send entry"}</button>
+                    <button type="button" class="v2-btn v2-btn-primary" disabled={preview || sending || conflict} onclick={submit}>{entry.sentAt ? "Send again" : "Send entry"}</button>
                     {#if !toFinish()}<button type="button" class="v2-btn" disabled={sending} onclick={() => { errors = {}; confirmed = false; stopEditing(); }}>Cancel</button>{/if}
                     <span class="text-sm font-semibold text-v2-muted" role="status">{saveState}</span>
                 </div>
@@ -509,6 +546,8 @@
         </section>
     {/if}
 
+    {#if people}<EntryPeople entry={entry.id} {people} />{/if}
+
     {#if !preview}
         <div class="mt-8 flex flex-wrap gap-2">
             {#if hasUnsent && entry.canEdit}
@@ -520,12 +559,21 @@
             {#if entry.canRemoveNames}
                 <button type="button" class="v2-btn v2-btn-sm" onclick={removeAllNames}>Remove competitors' names</button>
             {/if}
-            {#if entry.status === "draft"}
+            {#if entry.status === "draft" && entry.isOwner}
                 <button type="button" class="v2-btn v2-btn-sm v2-btn-ghost text-v2-danger-text" onclick={deleteDraft}>Delete draft</button>
             {/if}
         </div>
     {/if}
 </div>
+
+{#if conflict}
+    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-v2-border bg-v2-card p-3">
+        <div class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
+            <p class="text-sm font-semibold">This entry has been changed somewhere else. Nothing here is being saved.</p>
+            <button type="button" class="v2-btn v2-btn-sm" onclick={() => location.reload()}>Reload</button>
+        </div>
+    </div>
+{/if}
 
 {#if entry.canEdit && !preview}
     <EntryListDialog bind:this={listDialog} entry={entry.id} {form} {items} onuse={useList} />

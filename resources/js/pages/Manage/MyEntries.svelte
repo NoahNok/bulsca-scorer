@@ -15,7 +15,7 @@
         entries,
         judgeUrl,
     }: {
-        entries: { id: string; competition: string; when: string; status: OnlineEntryStatus; unsentChanges: boolean; toPay: number; url: string }[];
+        entries: { id: string; competition: string; when: string; status: OnlineEntryStatus; unsentChanges: boolean; toPay: number; /** Whose it is, when they're helping */ helping: string | null; url: string }[];
         judgeUrl: string;
     } = $props();
 </script>
@@ -30,7 +30,10 @@
     <RowTable rows={entries} columns={["Date", "Competition", "Status"]}>
         {#snippet row(entry)}
             <td class="w-28 text-sm font-semibold whitespace-nowrap text-v2-muted max-sm:w-22">{shortDate(entry.when)}</td>
-            <td><Link href={entry.url} class={rowLink}>{entry.competition}</Link></td>
+            <td>
+                <Link href={entry.url} class={rowLink}>{entry.competition}</Link>
+                {#if entry.helping}<span class="block text-sm wrap-anywhere text-v2-muted">Helping {entry.helping}</span>{/if}
+            </td>
             <td>
                 <span class="flex flex-wrap items-center justify-end gap-2">
                     {#if entry.unsentChanges && entry.status !== "withdrawn"}<span class="v2-badge is-provisional">Unsent changes</span>{/if}

@@ -38,10 +38,12 @@
         questions,
         usesSeeds,
         hasLeagues,
+        isPublic,
     }: {
         competition: CompetitionHeader;
         form: {
             enabled: boolean;
+            show_enter: boolean;
             /** UK times, as a datetime-local input takes them */
             opens_at: string;
             closes_at: string;
@@ -86,6 +88,8 @@
         questions: { url: string; count: number } | null;
         usesSeeds: boolean;
         hasLeagues: boolean;
+        /** The competition has public pages, for the Enter button to go on */
+        isPublic: boolean;
     } = $props();
 
     const ENTERS: { id: Enters; label: string; hint: string }[] = [
@@ -207,6 +211,14 @@
             <section class={section} aria-labelledby="ef-when">
                 <h3 id="ef-when" class="mb-4 {heading}">When</h3>
                 <Switch name="enabled" label="Take entries online" checked={form.enabled} hint="While it's off, the link doesn't work." />
+                <Switch
+                    name="show_enter"
+                    label="Show an Enter button"
+                    checked={form.show_enter}
+                    hint={isPublic
+                        ? "On the competition's public pages, while entries are open. Turn it off if entering is by invitation, and share the link yourself."
+                        : "This competition is private, so there's no button until it's public. The link still works."}
+                />
                 <div class="mt-5 {fieldGrid}">
                     <Field id="ef-opens_at" name="opens_at" type="datetime-local" label="Opens" value={form.opens_at} hint="UK time. Leave it empty to open straight away." error={errors.opens_at} />
                     <Field id="ef-closes_at" name="closes_at" type="datetime-local" label="Closes" value={form.closes_at} hint="UK time." error={errors.closes_at} />
