@@ -15,9 +15,9 @@ class EntryFormTemplate extends Model
 {
     /** What's copied. Not when it's open, the day to pay by or the Entry code, which are each competition's own */
     private const SETTINGS = [
-        'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit',
+        'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'contact_email', 'club_limit', 'team_limit', 'competitor_limit',
         'club_price', 'team_price', 'competitor_price', 'how_to_pay', 'keep_months',
-        'remind_unsent', 'remind_sent_back', 'remind_closed', 'remind_payment',
+        'remind_unsent', 'remind_sent_back', 'remind_waiting', 'remind_closed', 'remind_payment',
     ];
 
     private const QUESTION = ['scope', 'type', 'label', 'help', 'required', 'choices', 'unit_price', 'min', 'max', 'template_key'];

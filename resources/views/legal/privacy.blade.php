@@ -35,8 +35,11 @@
             declined (contract). We also remind you if you haven't sent an entry, or haven't changed one that was sent
             back, or have something left to pay, and an organiser can ask us to send a payment reminder
             (legitimate interests). Every reminder has a link to turn them off, and we keep a record of which ones
-            we've sent. They can say what's left to pay, but never include competitors' names or what an entry is
+            we've sent. These emails can say what's left to pay and how to pay it, but never include competitors' names or what an entry is
             for.</li>
+        <li><strong>Organisers' contact email:</strong> an organiser taking entries online gives an email address for
+            questions. Anyone with the link to the entry form can see it, and it's in the emails about each entry, where
+            replies go to it (contract).</li>
         <li><strong>Signing in:</strong> one-time PINs (stored hashed, valid for 2 minutes), sessions, and a record of
             each device you've signed in on (IP address, browser, device type and when it was last used), so you can
             see and sign out your devices and we can keep accounts secure (legitimate interests).</li>

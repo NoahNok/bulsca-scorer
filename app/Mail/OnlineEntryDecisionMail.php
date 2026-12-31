@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\OnlineEntry;
+use App\Services\OnlineEntries\EntryBalance;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -25,7 +26,7 @@ class OnlineEntryDecisionMail extends Mailable implements ShouldQueue
     {
         $name = $this->entry->getCompetition->name;
 
-        return new Envelope(subject: match ($this->decision) {
+        return new Envelope(replyTo: array_filter([$this->entry->getCompetition->entryForm?->contact_email]), subject: match ($this->decision) {
             'accepted' => "Your entry for {$name} has been accepted",
             'sent_back' => "Your entry for {$name} needs changes",
             'declined' => "Your entry for {$name} has been declined",
@@ -38,6 +39,8 @@ class OnlineEntryDecisionMail extends Mailable implements ShouldQueue
     {
         return new Content(markdown: 'mail.online-entry-decision', with: [
             'competition' => $this->entry->getCompetition,
+            'payment' => $this->decision === 'accepted' ? (new EntryBalance($this->entry))->forEmail() : null,
+            'contact' => $this->entry->getCompetition->entryForm?->contact_email,
             'url' => route('manage.my_entries.show', $this->entry),
         ]);
     }

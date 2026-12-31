@@ -13,7 +13,7 @@
     import EntryItemFields from "@/manage/entries/EntryItemFields.svelte";
     import EntryListDialog from "@/manage/entries/EntryListDialog.svelte";
     import EntryItemList from "@/manage/entries/EntryItemList.svelte";
-    import { editable, KIND_LABEL, newItem } from "@/manage/entries/items";
+    import { editable, emptyTeams, focusName, KIND_LABEL, newItem } from "@/manage/entries/items";
     import OnlineEntryBadge from "@/manage/entries/OnlineEntryBadge.svelte";
     import PaymentBadge from "@/manage/entries/PaymentBadge.svelte";
     import PriceLines from "@/manage/entries/PriceLines.svelte";
@@ -144,10 +144,9 @@
     const toFinish = () => entry.status === "draft" || entry.status === "sent_back" || hasUnsent;
     let editing = $state(toFinish());
 
-    async function edit() {
+    function edit() {
         editing = true;
-        await tick();
-        document.getElementById(`${items[0]?.id}-name`)?.focus();
+        if (items[0]) focusName(items[0]);
     }
 
     /** Back to the summary, unless there's something still to send */
@@ -158,11 +157,16 @@
         document.getElementById("summary")?.focus({ preventScroll: true });
     }
 
-    async function addItem() {
+    function addItem() {
         const added = newItem(form.levels[0]);
         items.push(added);
-        await tick();
-        document.getElementById(`${added.id}-name`)?.focus();
+        focusName(added);
+    }
+
+    /** From Enter in a name. Someone entering only themselves doesn't get another to fill in */
+    function next(i: number) {
+        if (i + 1 < items.length) focusName(items[i + 1]);
+        else if (items.length > 1) addItem();
     }
 
     let listDialog = $state<EntryListDialog>()!;
@@ -182,9 +186,22 @@
         document.getElementById(Object.keys(found)[0].replaceAll(".", "-"))?.focus();
     }
 
-    function submit(event: SubmitEvent) {
-        event.preventDefault();
+    async function submit() {
         if (preview || sending) return;
+
+        // names can come later, but it's easy to miss one. Not when it wouldn't be sent anyway
+        const empty = emptyTeams(form, items);
+        if (confirmed && empty.length > 0 && empty.every((team) => team.name.trim())) {
+            const ok = await confirm({
+                title: empty.length === 1 ? `${empty[0].name} has no competitors` : `${empty.length} teams have no competitors`,
+                description:
+                    (empty.length === 1 ? "" : `${empty.map((team) => team.name).join(", ")}. `) +
+                    (form.closes && form.status === "open" ? `You can add them until ${form.closes} (UK time), then send it again.` : "Add them before you send it if you know who's in it."),
+                confirmLabel: "Send anyway",
+                cancelLabel: "Go back",
+            });
+            if (!ok) return;
+        }
 
         clearTimeout(timer);
         const submitted = text;
@@ -283,6 +300,10 @@
 
 <UnsavedChanges {dirty} />
 
+{#snippet contact(why: string)}
+    Contact the Organiser {why}{#if form.contact}, at <a href="mailto:{form.contact}" class="v2-link-inline wrap-anywhere">{form.contact}</a>{/if}.
+{/snippet}
+
 <div class="mx-auto max-w-2xl">
     <Link href={preview ? entry_form(competition.id) : index()} class="v2-link-muted text-sm">← {preview ? "Entry form" : "My entries"}</Link>
     <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -292,6 +313,7 @@
     <p class="mt-2 text-v2-muted">
         {shortDate(competition.when)} · {competition.where}
         {#if !preview}· <a href={competition.url} class="v2-link-inline">About entering</a>{/if}
+        {#if form.contact}· <a href="mailto:{form.contact}" class="v2-link-inline">Email the Organiser</a>{/if}
         {#if remindersUrl}· <a href={remindersUrl} class="v2-link-inline">Reminder emails</a>{/if}
     </p>
 
@@ -325,7 +347,7 @@
                 <Alert tone="success" title="Accepted">You're in the competition.</Alert>
                 {#if entry.note}<Alert tone="warning" title="Your last changes were declined">{entry.note}</Alert>{/if}
             {:else if entry.status === "declined"}
-                <Alert tone="danger" title="Declined">{entry.note ?? "Contact the Organiser if you have questions."}</Alert>
+                <Alert tone="danger" title="Declined">{entry.note ?? ""} {@render contact("if you have questions")}</Alert>
             {:else if entry.status === "withdrawn"}
                 <Alert tone="info" title="Withdrawn">{entry.inCompetition ? "The Organiser still has to take it out of the competition. " : ""}{entry.canEdit ? "You can send it again until entries close." : ""}</Alert>
             {/if}
@@ -333,13 +355,14 @@
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
             {/if}
             {#if !entry.canEdit && !entry.namesRemoved && !entry.answersDeleted && entry.status !== "declined"}
-                <Alert tone="info">Entries aren't open, so this can't be changed. Contact the Organiser about changes.</Alert>
+                <Alert tone="info">Entries aren't open, so this can't be changed. {@render contact("about changes")}</Alert>
             {/if}
         {/if}
     </div>
 
     {#if entry.canEdit && editing}
-        <form class="mt-8" onsubmit={submit} novalidate>
+        <!-- Send is a plain button, so Enter in a field can't send it half filled in -->
+        <form class="mt-8" onsubmit={(event) => event.preventDefault()} novalidate>
             {#if !preview}
                 <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <button type="button" class="v2-btn v2-btn-sm" onclick={() => listDialog.open()}>Paste a list or CSV</button>
@@ -354,6 +377,7 @@
                         {errors}
                         number={i + 1}
                         onremove={item.kind !== "club" && items.length > 1 ? () => items.splice(i, 1) : undefined}
+                        onnext={() => next(i)}
                     />
                 {/each}
             </div>
@@ -396,7 +420,7 @@
                 {#if errors.confirmed}<p id="confirmed-error" class="v2-error mt-2" role="alert">{errors.confirmed}</p>{/if}
 
                 <div class="mt-6 flex flex-wrap items-center gap-4">
-                    <button type="submit" class="v2-btn v2-btn-primary" disabled={preview || sending}>{entry.sentAt ? "Send again" : "Send entry"}</button>
+                    <button type="button" class="v2-btn v2-btn-primary" disabled={preview || sending} onclick={submit}>{entry.sentAt ? "Send again" : "Send entry"}</button>
                     {#if !toFinish()}<button type="button" class="v2-btn" disabled={sending} onclick={() => { errors = {}; confirmed = false; stopEditing(); }}>Cancel</button>{/if}
                     <span class="text-sm font-semibold text-v2-muted" role="status">{saveState}</span>
                 </div>
@@ -448,7 +472,11 @@
             <p class="mt-2 text-sm text-v2-muted">
                 {#if payment.balance > 0 && form.payBy}Pay by {shortDate(form.payBy)}.{/if}
                 {#if payment.balance > 0 && !payment.accepted}Your entry hasn't been accepted yet, and paying doesn't guarantee a place.{/if}
-                {payment.balance < 0 ? "Contact the Organiser about getting it back." : "The Organiser records payments, so a recent one may not show yet."}
+                {#if payment.balance < 0}
+                    {@render contact("about getting it back")}
+                {:else}
+                    The Organiser records payments, so a recent one may not show yet.
+                {/if}
             </p>
         </section>
     {/if}

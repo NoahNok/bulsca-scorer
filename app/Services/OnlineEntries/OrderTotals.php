@@ -49,8 +49,7 @@ class OrderTotals
             $row[$column] = round($row[$column] + $sign * $tally['count'], 4) + 0;
         };
 
-        $entries = $comp->onlineEntries()
-            ->where(fn ($query) => $query->whereNotNull('accepted_revision')->orWhere(fn ($query) => $query->needsReview()))
+        $entries = $comp->onlineEntries()->acceptedOrWaiting()
             ->with('acceptedRevision', 'latestRevision')->oldest()->get();
 
         foreach ($entries as $entry) {

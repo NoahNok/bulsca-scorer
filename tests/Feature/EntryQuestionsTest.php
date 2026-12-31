@@ -437,7 +437,7 @@ class EntryQuestionsTest extends TestCase
     {
         $save = fn (int $months) => $this->actingAs($this->organiser)->post(route('manage.competitions.entry_form.update', $this->comp), [
             'enabled' => 1, 'closes_at' => '2026-06-20T18:00', 'enters' => 'club', 'ask_competitors' => 1, 'ask_leagues' => 1,
-            'needs_code' => 0, 'keep_months' => $months, 'team_price' => '25',
+            'contact_email' => 'ask@example.com', 'needs_code' => 0, 'keep_months' => $months, 'team_price' => '25',
         ]);
 
         $save(25)->assertSessionHasErrors('keep_months');
@@ -448,5 +448,41 @@ class EntryQuestionsTest extends TestCase
         $save(13)->assertSessionHasErrors('keep_months');
         $save(3)->assertSessionHasNoErrors();
         $this->assertSame('1 October 2026', $this->form->refresh()->answersDeletedOn()->format('j F Y'));
+    }
+
+    public function test_the_list_of_who_asked_for_what(): void
+    {
+        $shirts = $this->ask('quantity', ['label' => 'Polo shirts']);
+        $lane = $this->ask('text', ['scope' => 'team', 'label' => 'Lane']);
+        $size = $this->sizeQuestion();
+        $url = route('manage.competitions.online_entries.people.csv', $this->comp);
+        $league = $this->comp->getLeagues()->create(['name' => 'Open']);
+        $this->entrant->update(['name' => 'Jo']);
+
+        $items = $this->items([$lane->id => '=4'], [$size->id => 'large'], []);
+        $items[0]['children'][0]['leagues'] = [$league->id];
+        $items[0]['children'][] = ['id' => 'team-empty-b', 'kind' => 'team', 'name' => 'B', 'leagues' => [$league->id], 'seeds' => [], 'answers' => [], 'children' => []];
+        $this->send([$shirts->id => 5], 200, $items)->assertSessionHasNoErrors();
+
+        $lines = fn () => explode("\n", trim($this->actingAs($this->organiser)->get($url)->assertOk()->streamedContent()));
+        $this->assertSame([
+            "\u{FEFF}Status,Club,Team,Competitor,\"Row for\",Leagues,\"Sent by\",\"Polo shirts\",Lane,\"Shirt size\"",
+            'Pending,Bath,,,"Whole entry",,Jo,5,,',
+            "Pending,Bath,A,,Team,Open,Jo,,'=4,",
+            'Pending,Bath,A,Sam,Competitor,Open,Jo,,,Large',
+            'Pending,Bath,A,Alex,Competitor,Open,Jo,,,',
+            'Pending,Bath,B,,Team,Open,Jo,,,',
+        ], $lines());
+
+        // a change that's waiting doesn't show until it's accepted
+        $this->accept();
+        $items[0]['children'][0]['children'][0]['answers'] = [$size->id => 'small'];
+        $this->send([$shirts->id => 6], 0, $items, OnlineEntry::sole())->assertSessionHasNoErrors();
+        $this->assertSame('"Accepted, changes pending",Bath,,,"Whole entry",,Jo,5,,', $lines()[1]);
+        $this->assertStringEndsWith('Large', $lines()[3]);
+
+        $viewer = User::factory()->create();
+        $this->comp->addAccount($viewer, ['view', 'finance']);
+        $this->actingAs($viewer)->get($url)->assertForbidden();
     }
 }

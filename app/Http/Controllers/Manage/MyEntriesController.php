@@ -206,6 +206,7 @@ class MyEntriesController extends Controller
                 'questions' => $content->questions()->map->shape(),
                 'fees' => ['club' => $form->club_price, 'team' => $form->team_price, 'competitor' => $form->competitor_price],
                 'howToPay' => $form->how_to_pay,
+                'contact' => $form->contact_email,
                 'payBy' => $form->pay_by?->toDateString(),
                 'answersDeletedOn' => $form->answersDeletedOn()->format('j F Y'),
                 'closes' => $form->closes_at ? EntryForm::inWords($form->closes_at) : null,
@@ -311,6 +312,7 @@ class MyEntriesController extends Controller
             ]);
             $entry->status = 'sent';
             $entry->unsent_since = null;
+            $entry->waiting_since = now();
             $entry->note = null;
             $entry->save();
 
@@ -335,6 +337,7 @@ class MyEntriesController extends Controller
             abort_unless($entry->canWithdraw(), 403);
 
             $entry->status = 'withdrawn';
+            $entry->waiting_since = now();
             $entry->note = null;
             $entry->save();
             $entry->getCompetition->recordActivity('ONLINE_ENTRY_WITHDRAWN', 'Withdrew an online entry', related: $entry->getCompetition);

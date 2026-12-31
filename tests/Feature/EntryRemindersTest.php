@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Jobs\SendOnlineEntryReminder;
 use App\Mail\EntriesClosedMail;
+use App\Mail\EntriesWaitingMail;
+use App\Mail\OnlineEntryDecisionMail;
+use App\Mail\OnlineEntryReceivedMail;
 use App\Mail\OnlineEntryReminderMail;
 use App\Models\Competition;
 use App\Models\EntryForm;
@@ -248,7 +251,7 @@ class EntryRemindersTest extends TestCase
 
         $this->actingAs($organiser)->post(route('manage.competitions.entry_form.update', $this->comp), [
             'enabled' => 1, 'closes_at' => '2026-06-20T18:00', 'enters' => 'team', 'ask_competitors' => 1, 'ask_leagues' => 1,
-            'needs_code' => 0, 'remind_unsent' => 0, 'remind_sent_back' => 1, 'remind_closed' => 0,
+            'contact_email' => 'ask@example.com', 'needs_code' => 0, 'remind_unsent' => 0, 'remind_sent_back' => 1, 'remind_closed' => 0,
         ])->assertSessionHasNoErrors();
 
         $this->assertRemindersBy('2026-06-19 17:00:00', 0);
@@ -342,5 +345,98 @@ class EntryRemindersTest extends TestCase
 
         // links from the queue are http, and the site sends them on to https
         $this->get(preg_replace('/^http:/', 'https:', $url))->assertOk();
+    }
+
+    /** Runs it at a UTC time, twice, and checks how many emails about what's waiting have gone out so far */
+    private function assertWaitingEmailsBy(string $time, int $count): void
+    {
+        Carbon::setTestNow($time);
+        $this->artisan('entries:remind')->assertSuccessful();
+        $this->artisan('entries:remind')->assertSuccessful();
+        Mail::assertQueued(EntriesWaitingMail::class, $count);
+    }
+
+    public function test_organisers_are_told_whats_waiting_once_a_day(): void
+    {
+        [$organiser, $viewer] = User::factory(2)->create();
+        $this->comp->addAccount($organiser, ['teams']);
+        $this->comp->addAccount($viewer, ['view', 'finance']);
+        $entry = $this->draft();
+        $this->assertWaitingEmailsBy('2026-06-02 12:00:00', 0);
+
+        $this->send($entry);
+        $this->assertWaitingEmailsBy('2026-06-02 13:00:00', 1);
+        Mail::assertQueued(EntriesWaitingMail::class, fn ($mail) => $mail->hasTo($organiser->email) && $mail->waiting === ['new' => 1, 'changed' => 0, 'withdrawn' => 0]);
+
+        // still waiting, but nothing new
+        $this->assertWaitingEmailsBy('2026-06-03 12:00:00', 1);
+
+        // sent again, but it's gone out today already once
+        $this->send($entry->refresh(), $this->items('Alex'));
+        $this->assertWaitingEmailsBy('2026-06-03 21:30:00', 1);
+        $this->assertWaitingEmailsBy('2026-06-04 08:00:00', 2);
+
+        Carbon::setTestNow('2026-06-04 09:00:00');
+        $entry->refresh()->forceFill(['status' => 'accepted', 'accepted_revision' => $entry->latestRevision->id])->save();
+        $this->actingAs($this->entrant)->post(route('manage.my_entries.withdraw', $entry))->assertSessionHasNoErrors();
+        $this->assertWaitingEmailsBy('2026-06-04 10:00:00', 2);
+        $this->assertWaitingEmailsBy('2026-06-05 08:00:00', 3);
+        Mail::assertQueued(EntriesWaitingMail::class, fn ($mail) => $mail->waiting['withdrawn'] === 1);
+
+        $html = (new EntriesWaitingMail($this->comp, ['new' => 0, 'changed' => 2, 'withdrawn' => 1]))->render();
+        $this->assertStringContainsString('3 entries to review', $html);
+        $this->assertStringContainsString('Changes to accepted entries:</strong> 2', $html);
+        $this->assertStringNotContainsString('New:', $html);
+    }
+
+    public function test_whats_waiting_isnt_sent_when_its_off_reviewed_or_said_already(): void
+    {
+        $organiser = User::factory()->create();
+        $this->comp->addAccount($organiser, ['teams']);
+        $entry = $this->draft();
+        $this->send($entry);
+
+        $this->form->update(['remind_waiting' => false]);
+        $this->assertWaitingEmailsBy('2026-06-02 12:00:00', 0);
+        $this->form->update(['remind_waiting' => true]);
+
+        $entry->refresh()->update(['status' => 'sent_back']);
+        $this->assertWaitingEmailsBy('2026-06-02 13:00:00', 0);
+
+        // the email that entries have closed says it too
+        $entry->update(['status' => 'sent']);
+        $this->assertWaitingEmailsBy('2026-06-20 17:00:00', 0);
+        Mail::assertQueued(EntriesClosedMail::class, 1);
+        $this->assertWaitingEmailsBy('2026-06-21 12:00:00', 0);
+    }
+
+    public function test_emails_say_whats_owed_and_who_to_ask(): void
+    {
+        $this->form->update(['team_price' => 2500, 'pay_by' => '2026-06-25', 'how_to_pay' => "Bank *transfer*\n\n# 12-34-56 <b>", 'contact_email' => 'ask_us@example.com']);
+        $entry = $this->draft();
+        $this->actingAs($this->entrant)->post(route('manage.my_entries.send', $entry), ['items' => $this->items(), 'confirmed' => 1, 'total' => 2500])->assertSessionHasNoErrors();
+        $entry->refresh();
+
+        $received = new OnlineEntryReceivedMail($entry);
+        $received->assertHasReplyTo('ask_us@example.com');
+        $received->assertSeeInHtml('guarantee a place');
+        $entry->update(['status' => 'accepted', 'accepted_revision' => $entry->latestRevision->id]);
+        $accepted = new OnlineEntryDecisionMail($entry->refresh(), 'accepted');
+        $accepted->assertDontSeeInHtml('guarantee a place');
+
+        foreach ([$received, $accepted, new OnlineEntryReminderMail($entry, $this->entrant, ['pay_week'])] as $mail) {
+            $mail->assertSeeInHtml('£25.00');
+            $mail->assertSeeInHtml('Thursday 25 June 2026');
+            // as it was typed, not as Markdown or HTML
+            $mail->assertSeeInHtml('# 12-34-56 &lt;b&gt;', false);
+            $mail->assertSeeInHtml('*transfer*');
+            $mail->assertSeeInText('# 12-34-56 <b>');
+            $mail->assertSeeInHtml('mailto:ask_us@example.com');
+            $mail->assertDontSeeInHtml('Hidden Team');
+        }
+
+        // nothing to pay once it's declined
+        $entry->update(['status' => 'declined', 'accepted_revision' => null]);
+        (new OnlineEntryDecisionMail($entry->refresh(), 'declined'))->assertDontSeeInHtml('left to pay');
     }
 }

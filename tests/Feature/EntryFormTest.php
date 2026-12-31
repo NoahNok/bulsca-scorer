@@ -53,6 +53,7 @@ class EntryFormTest extends TestCase
             'ask_competitors' => 1,
             'ask_leagues' => 1,
             'intro' => 'Bring a towel.',
+            'contact_email' => 'ask@example.com',
             'needs_code' => 0,
         ], $values));
     }
@@ -201,5 +202,17 @@ class EntryFormTest extends TestCase
         $this->comp->delete();
 
         $this->assertSame(0, EntryForm::count());
+    }
+
+    public function test_taking_entries_needs_a_contact_email(): void
+    {
+        $this->save(['contact_email' => ''])->assertSessionHasErrors('contact_email');
+        $this->save(['contact_email' => 'me'])->assertSessionHasErrors('contact_email');
+        $this->save(['enabled' => 0, 'contact_email' => ''])->assertSessionHasNoErrors();
+        $this->save()->assertSessionHasNoErrors();
+
+        $this->enterPage()->assertSee('mailto:ask@example.com');
+        Carbon::setTestNow('2026-06-21 12:00:00');
+        $this->enterPage()->assertSee('want to enter, at <a href="mailto:ask@example.com"', false);
     }
 }

@@ -45,8 +45,12 @@ class CompetitionDashboardController extends Controller
             ]));
         }
 
+        $waiting = $can('teams') ? $comp->onlineEntries()->needsReview()->count() : 0;
+
         return Inertia::render('Manage/Competition/Overview', [
             'competition' => CompetitionHeader::for($comp),
+            // Online entries to review. Null with none, or for someone who can't
+            'toReview' => $waiting > 0 ? ['count' => $waiting, 'url' => route('manage.competitions.online_entries', $comp)] : null,
             // Null when you can't open the Events tab at all, so there's no list or "Add event"
             'events' => $can('serc|speed|serc_writer') ? $events->values() : null,
             'addEventUrl' => route('manage.competitions.events', $comp),

@@ -26,7 +26,7 @@ class EntryFormController extends Controller
         return Inertia::render('Manage/Competition/EntryForm', [
             'competition' => CompetitionHeader::for($comp),
             'form' => [
-                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_closed', 'remind_payment', 'how_to_pay', 'keep_months']),
+                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'contact_email', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_waiting', 'remind_closed', 'remind_payment', 'how_to_pay', 'keep_months']),
                 'club_price' => Money::toInput($form->club_price),
                 'team_price' => Money::toInput($form->team_price),
                 'competitor_price' => Money::toInput($form->competitor_price),

@@ -12,6 +12,7 @@ use App\Services\CompetitionEntries;
 use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryReview;
 use App\Services\OnlineEntries\OrderTotals;
+use App\Services\OnlineEntries\PeopleList;
 use App\Support\Csv;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -141,6 +142,7 @@ class OnlineEntriesController extends Controller
             'waiting' => $comp->onlineEntries()->needsReview()->count(),
             'answersDeleted' => $comp->onlineEntries()->whereNotNull('answers_deleted_at')->exists(),
             'csvUrl' => route('manage.competitions.online_entries.order_totals.csv', $comp),
+            'peopleCsvUrl' => route('manage.competitions.online_entries.people.csv', $comp),
         ]);
     }
 
@@ -153,6 +155,14 @@ class OnlineEntriesController extends Controller
         $entered = array_map(fn ($kind) => ['Entered', $kind['label'], $kind['accepted'], $kind['pending'], $kind['accepted'] + $kind['pending'], null], OrderTotals::entered($comp));
 
         return Csv::download(Str::slug($comp->name) . '-order-totals.csv', ['Question', 'Answer', 'Accepted', 'Pending', 'Total', 'Who'], [...$entered, ...$rows]);
+    }
+
+    /** Everyone in them with what they asked for, for handing it out */
+    public function peopleCsv(Competition $comp): StreamedResponse
+    {
+        ['headings' => $headings, 'rows' => $rows] = PeopleList::for($comp);
+
+        return Csv::download(Str::slug($comp->name) . '-online-entries.csv', $headings, $rows);
     }
 
     public function accept(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse

@@ -7,7 +7,6 @@ use App\Models\OnlineEntry;
 use App\Models\User;
 use App\Services\OnlineEntries\EntryBalance;
 use App\Services\OnlineEntries\EntryReminders;
-use App\Support\Money;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -40,7 +39,7 @@ class OnlineEntryReminderMail extends Mailable
     {
         $name = $this->entry->getCompetition->name;
 
-        return new Envelope(subject: match ($this->about()) {
+        return new Envelope(replyTo: array_filter([$this->entry->getCompetition->entryForm?->contact_email]), subject: match ($this->about()) {
             null => "Payment for your entry for {$name}",
             'draft' => "You haven't sent your entry for {$name}",
             'changes' => "You haven't sent the changes to your entry for {$name}",
@@ -51,18 +50,12 @@ class OnlineEntryReminderMail extends Mailable
     public function content(): Content
     {
         $form = $this->entry->getCompetition->entryForm;
-        $balance = new EntryBalance($this->entry);
 
         return new Content(markdown: 'mail.online-entry-reminder', with: [
             'competition' => $this->entry->getCompetition,
             'about' => $this->about(),
-            'payment' => $this->aboutPayment() ? [
-                'toPay' => Money::format($balance->toPay()),
-                'paid' => $balance->paid > 0 ? Money::format($balance->paid) : null,
-                'payBy' => $form?->pay_by?->format('l j F Y'),
-                'late' => $form?->pay_by && $form->pay_by->toDateString() < now(EntryForm::TIMEZONE)->toDateString(),
-                'accepted' => $balance->accepted !== null,
-            ] : null,
+            'payment' => $this->aboutPayment() ? (new EntryBalance($this->entry))->forEmail() : null,
+            'contact' => $form?->contact_email,
             'closes' => $form?->isOpen() ? EntryForm::inWords($form->closes_at) : null,
             'url' => route('manage.my_entries.show', $this->entry),
             'settingsUrl' => EntryReminders::settingsUrl($this->entry, $this->user),
