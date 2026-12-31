@@ -57,4 +57,4 @@
     {/if}
 </div>
 
-<p class="a-aside">We'll still email you when an entry is received, accepted, sent back or declined.</p>
+<p class="a-aside">We'll still email you when an entry is received, accepted, sent back, opened for changes or declined.</p>

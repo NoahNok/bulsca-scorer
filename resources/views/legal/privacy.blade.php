@@ -29,10 +29,10 @@
             organiser can't see it until you send it, only how many drafts there are. You can copy one you've sent into
             another competition's entry form, which makes a new draft there.</li>
         <li><strong>Payments for online entries:</strong> we don't take payments, so we never have your card or bank
-            details. The organiser can record the amount and date of each payment they receive for your entry, with a
+            details. The organiser can record the amount and date of each payment they receive for your entry and each refund, with a
             note, and we keep who recorded or reversed it (contract).</li>
-        <li><strong>Emails about your entries:</strong> we email you when an entry is received, accepted, sent back or
-            declined (contract). We also remind you if you haven't sent an entry, or haven't changed one that was sent
+        <li><strong>Emails about your entries:</strong> we email you when an entry is received, accepted, sent back,
+            opened for changes or declined (contract). We also remind you if you haven't sent an entry, or haven't changed one that was sent
             back, or have something left to pay, and an organiser can ask us to send a payment reminder
             (legitimate interests). Every reminder has a link to turn them off, and we keep a record of which ones
             we've sent. These emails can say what's left to pay and how to pay it, but never include competitors' names or what an entry is

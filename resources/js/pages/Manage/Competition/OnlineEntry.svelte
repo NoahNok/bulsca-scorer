@@ -17,7 +17,7 @@
     import type { CompetitionHeader, EntryBalance, OnlineEntryStatus, PriceLine, ReviewItem } from "@/manage/types";
     import { closeOnBackdrop } from "@/manage/ui";
     import { online_entries } from "@/routes/manage/competitions";
-    import { accept, decline, send_back } from "@/routes/manage/competitions/online_entries";
+    import { accept, allow_changes, decline, send_back, stop_changes } from "@/routes/manage/competitions/online_entries";
     import { Link, router } from "@inertiajs/svelte";
     import { tick } from "svelte";
 
@@ -48,6 +48,10 @@
             /** By whoever sent it, once the competition was over. Nothing can be decided after that */
             namesRemoved: boolean;
             inCompetition: boolean;
+            /** Accepted, now that entries have closed */
+            canAllowChanges: boolean;
+            /** They've been let change or withdraw it, and haven't yet */
+            changesAllowed: boolean;
             accounts: { id: number; name: string; email: string }[];
         };
         items: ReviewItem[];
@@ -73,10 +77,13 @@
     const change = $derived(entry.status === "sent" && entry.inCompetition);
 
     let dialog = $state<HTMLDialogElement>()!;
-    let deciding = $state<"send_back" | "decline">("send_back");
+    let deciding = $state<"send_back" | "allow_changes" | "decline">("send_back");
+    const ROUTES = { send_back, allow_changes, decline };
+    const decision = $derived({ send_back: "Send back", allow_changes: "Allow changes", decline: change ? "Decline changes" : "Decline" }[deciding]);
     let note = $state("");
 
     function open(decision: typeof deciding) {
+        if (deciding !== decision) note = ""; // it was about something else
         deciding = decision;
         errors = {};
         dialog.showModal();
@@ -111,7 +118,7 @@
 
     function submitNote(event: SubmitEvent) {
         event.preventDefault();
-        post((deciding === "send_back" ? send_back : decline)({ comp: competition.id, entry: entry.id }).url, { note });
+        post(ROUTES[deciding]({ comp: competition.id, entry: entry.id }).url, { note });
     }
 
     const heading = "mb-3 text-lg font-extrabold uppercase";
@@ -207,6 +214,13 @@
                             {withdrawal ? "Remove from competition" : change ? "Accept changes" : "Accept"}
                         </button>
                     {/if}
+                    {#if entry.canAllowChanges}
+                        <button type="button" class="v2-btn" disabled={processing} onclick={() => open("allow_changes")}>Allow changes…</button>
+                    {/if}
+                    {#if entry.changesAllowed}
+                        <p class="text-[0.9375rem]/[1.6] text-v2-muted">You've let them change or withdraw this. What you accepted stays in the competition until you accept what they send.</p>
+                        <button type="button" class="v2-btn" disabled={processing} onclick={() => post(stop_changes({ comp: competition.id, entry: entry.id }).url, {})}>Stop allowing changes</button>
+                    {/if}
                     {#if ["sent", "accepted", "declined"].includes(entry.status)}
                         <button type="button" class="v2-btn" disabled={processing} onclick={() => open("send_back")}>Send back…</button>
                     {/if}
@@ -244,10 +258,12 @@
 </SidebarPage>
 
 <dialog bind:this={dialog} class="v2-modal" aria-labelledby="oe-note-title" onclick={closeOnBackdrop}>
-    <h2 id="oe-note-title">{deciding === "send_back" ? "Send back" : change ? "Decline changes" : "Decline"}</h2>
+    <h2 id="oe-note-title">{decision}</h2>
     <p>
         {#if deciding === "send_back"}
             They can change it and send it again, even after entries close.{entry.inCompetition ? " What you accepted stays in the competition." : ""}
+        {:else if deciding === "allow_changes"}
+            They can change it and send it again, or withdraw it, even though entries have closed. What you accepted stays in the competition until you accept what they send.
         {:else if change}
             The version you accepted stays in the competition.
         {:else}
@@ -256,7 +272,7 @@
     </p>
     <form onsubmit={submitNote}>
         <div class="v2-field mt-5">
-            <label for="oe-note-text">{deciding === "send_back" ? "What needs changing?" : "Reason (optional)"}</label>
+            <label for="oe-note-text">{{ send_back: "What needs changing?", allow_changes: "Note (optional)", decline: "Reason (optional)" }[deciding]}</label>
             <textarea
                 id="oe-note-text"
                 class={["v2-input h-auto w-full py-2", errors.note && "is-invalid"]}
@@ -266,13 +282,13 @@
                 aria-describedby={errors.note ? "oe-note-error" : "oe-note-hint"}
                 bind:value={note}
             ></textarea>
-            <span id="oe-note-hint" class="v2-hint">They'll see this on their entry. The email only says there's a decision.</span>
+            <span id="oe-note-hint" class="v2-hint">They'll see this on their entry. {deciding === "allow_changes" ? "The email only says they can change it." : "The email only says there's a decision."}</span>
             {#if errors.note}<span id="oe-note-error" class="v2-error">{errors.note}</span>{/if}
         </div>
         <div class="mt-6 flex flex-wrap justify-end gap-2">
             <button type="button" class="v2-btn" onclick={() => dialog.close()}>Cancel</button>
             <button type="submit" class={["v2-btn", deciding === "decline" ? "v2-btn-danger" : "v2-btn-primary"]} disabled={processing}>
-                {deciding === "send_back" ? "Send back" : change ? "Decline changes" : "Decline"}
+                {decision}
             </button>
         </div>
     </form>

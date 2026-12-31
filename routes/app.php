@@ -193,6 +193,8 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                     Route::get('/{entry}', [OnlineEntriesController::class, 'show'])->name('show');
                     Route::post('/{entry}/accept', [OnlineEntriesController::class, 'accept'])->name('accept');
                     Route::post('/{entry}/send-back', [OnlineEntriesController::class, 'sendBack'])->name('send_back');
+                    Route::post('/{entry}/allow-changes', [OnlineEntriesController::class, 'allowChanges'])->name('allow_changes');
+                    Route::post('/{entry}/stop-changes', [OnlineEntriesController::class, 'stopChanges'])->name('stop_changes');
                     Route::post('/{entry}/decline', [OnlineEntriesController::class, 'decline'])->name('decline');
                 });
 
@@ -212,6 +214,7 @@ Route::domain(RouteHelpers::domainRemap("app."))->group(function () {
                     Route::post('/remind', [FinanceController::class, 'remindAll'])->name('remind_all');
                     Route::get('/{entry}', [FinanceController::class, 'show'])->name('show');
                     Route::post('/{entry}/payments', [FinanceController::class, 'store'])->name('payments.store');
+                    Route::post('/{entry}/refunds', [FinanceController::class, 'refund'])->name('refunds.store');
                     Route::post('/{entry}/payments/{payment}/reverse', [FinanceController::class, 'reverse'])->whereNumber('payment')->name('payments.reverse');
                     Route::post('/{entry}/remind', [FinanceController::class, 'remind'])->name('remind');
                 });

@@ -142,20 +142,67 @@ class FinanceController extends Controller
         return back()->with('success', 'Payment recorded');
     }
 
+    /** Money given back, kept as a Payment below nothing. The page says what it thought was paid, as store() does */
+    public function refund(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $values = $request->validate([
+            'paid' => ['required', 'integer'],
+            'amount' => ['required', 'regex:' . Money::FORMAT],
+            'paid_on' => ['required', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(EntryForm::TIMEZONE)->toDateString()],
+            'note' => ['nullable', 'string', 'max:200'],
+        ], [
+            'amount.required' => 'Enter how much you gave back.',
+            'amount.regex' => 'Enter an amount like 10 or 10.50.',
+            'paid_on.before_or_equal' => "This can't be in the future.",
+            'paid_on.*' => 'Enter the date you gave it back.',
+        ]);
+
+        $amount = Money::toPence($values['amount']) ?? throw ValidationException::withMessages(['amount' => 'Enter how much you gave back.']);
+
+        DB::transaction(function () use ($request, $comp, $entry, $values, $amount) {
+            $entry = $this->lock($entry);
+            $paid = (new EntryBalance($entry))->paid;
+
+            if ($paid !== (int) $values['paid']) {
+                throw ValidationException::withMessages(['balance' => "What they've paid has changed since you opened this. Check it again."]);
+            }
+
+            if ($amount > $paid) {
+                throw ValidationException::withMessages(['amount' => "They've only paid " . Money::format($paid) . '.']);
+            }
+
+            $entry->payments()->create([
+                'amount' => -$amount,
+                'paid_on' => $values['paid_on'],
+                'note' => $values['note'] ?? null,
+                'recorded_by' => $request->user()->id,
+            ]);
+            $comp->recordActivity('REFUND_RECORDED', 'Recorded a refund for an online entry', related: $comp);
+        });
+
+        return back()->with('success', 'Refund recorded');
+    }
+
     public function reverse(Request $request, Competition $comp, OnlineEntry $entry, int $payment): RedirectResponse
     {
         DB::transaction(function () use ($request, $comp, $entry, $payment) {
-            $payment = $this->lock($entry)->payments()->findOrFail($payment);
+            $entry = $this->lock($entry);
+            $payment = $entry->payments()->findOrFail($payment);
 
             if ($payment->reversed_at) {
                 return; // already, from a double click
             }
 
+            // it would leave more given back than was ever paid
+            if ((new EntryBalance($entry))->paid < $payment->amount) {
+                throw ValidationException::withMessages(['payment' => 'Some of it has been refunded. Reverse the refund first.']);
+            }
+
             $payment->update(['reversed_at' => now(), 'reversed_by' => $request->user()->id]);
-            $comp->recordActivity('PAYMENT_REVERSED', 'Reversed a payment for an online entry', related: $comp);
+            $comp->recordActivity('PAYMENT_REVERSED', 'Reversed a ' . ($payment->isRefund() ? 'refund' : 'payment') . ' for an online entry', related: $comp);
         });
 
-        return back()->with('success', 'Payment reversed');
+        return back()->with('success', 'Reversed');
     }
 
     /** Everyone who owes, but for anyone reminded in the last few days */
@@ -187,7 +234,7 @@ class FinanceController extends Controller
             (float) $pounds($row['balance']->paid),
             (float) $pounds($row['balance']->balance()),
             $statuses[$row['balance']->status()],
-            $row['entry']->payments->whereNull('reversed_at')->max('paid_on')?->toDateString(),
+            $row['entry']->payments->whereNull('reversed_at')->where('amount', '>', 0)->max('paid_on')?->toDateString(),
         ]);
 
         return Csv::download(Str::slug($comp->name) . '-finance.csv', ['Entry', 'Sent by', 'Email', 'Accepted', 'Total', 'Paid', 'Balance', 'Status', 'Last paid'], $rows);

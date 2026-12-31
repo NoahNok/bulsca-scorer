@@ -48,6 +48,10 @@
             inCompetition: boolean;
             canEdit: boolean;
             canWithdraw: boolean;
+            /** By an Organiser, after entries closed, until they send it again or withdraw */
+            changesAllowed: boolean;
+            /** The competition is */
+            over: boolean;
             /** Nothing can be done with it after that */
             namesRemoved: boolean;
             answersDeleted: boolean;
@@ -61,7 +65,7 @@
         /** What was last sent, as it was asked and priced then. Null when nothing has been */
         sent: { questions: EntryQuestion[]; prices: PriceLine[] } | null;
         /** What they last sent comes to, and what the Organiser has recorded as paid. Null when there's nothing to say */
-        payment: (EntryBalance & { accepted: boolean; payments: { id: number; amount: number; paidOn: string }[] }) | null;
+        payment: (EntryBalance & { accepted: boolean; payments: { id: number; /** Below nothing for a refund */ amount: number; paidOn: string }[] }) | null;
         /** Just made from a past entry, with what didn't carry over. Gone on the next visit */
         copied: { lost: string[] } | null;
         /** Null in a preview */
@@ -345,7 +349,12 @@
                 </Alert>
             {:else if entry.status === "accepted"}
                 <Alert tone="success" title="Accepted">You're in the competition.</Alert>
-                {#if entry.note}<Alert tone="warning" title="Your last changes were declined">{entry.note}</Alert>{/if}
+                {#if entry.changesAllowed}
+                    <Alert tone="info" title="You can change your entry">
+                        The Organiser is letting you change it and send it again{entry.canWithdraw ? ", or withdraw it" : ""}. What was accepted stands until they accept your changes.
+                        {#if entry.note}<p class="mt-2 wrap-anywhere whitespace-pre-line">{entry.note}</p>{/if}
+                    </Alert>
+                {:else if entry.note}<Alert tone="warning" title="Your last changes were declined">{entry.note}</Alert>{/if}
             {:else if entry.status === "declined"}
                 <Alert tone="danger" title="Declined">{entry.note ?? ""} {@render contact("if you have questions")}</Alert>
             {:else if entry.status === "withdrawn"}
@@ -355,7 +364,13 @@
                 <Alert tone="warning" title="You have changes you haven't sent">What you last sent still stands until you do.</Alert>
             {/if}
             {#if !entry.canEdit && !entry.namesRemoved && !entry.answersDeleted && entry.status !== "declined"}
-                <Alert tone="info">Entries aren't open, so this can't be changed. {@render contact("about changes")}</Alert>
+                <Alert tone="info">
+                    {#if form.status === "closed" && !entry.over && (entry.status === "accepted" || entry.status === "sent")}
+                        Entries have closed, but the Organiser can still let you change {entry.status === "accepted" ? "or withdraw " : ""}this. {@render contact("to ask")}
+                    {:else}
+                        Entries aren't open, so this can't be changed. {@render contact("about changes")}
+                    {/if}
+                </Alert>
             {/if}
         {/if}
     </div>
@@ -463,7 +478,7 @@
                 <dt class="text-v2-muted">What you last sent comes to</dt>
                 <dd class="text-right font-semibold">{money(payment.total)}</dd>
                 {#each payment.payments as made (made.id)}
-                    <dt class="text-v2-muted">Paid {shortDate(made.paidOn)}</dt>
+                    <dt class="text-v2-muted">{made.amount < 0 ? "Refunded" : "Paid"} {shortDate(made.paidOn)}</dt>
                     <dd class="text-right font-semibold">{money(made.amount)}</dd>
                 {/each}
                 <dt class="font-extrabold">{payment.balance < 0 ? "Overpaid" : "Left to pay"}</dt>

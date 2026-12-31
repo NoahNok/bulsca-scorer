@@ -108,7 +108,7 @@
     <div class="min-w-0">
         <h2 class="text-2xl font-extrabold uppercase">Finance</h2>
         <p class="mt-[0.35rem] text-[0.9375rem]/[1.6] text-v2-muted">
-            What online entries come to, and what you've recorded as paid.
+            What online entries come to, and what you've recorded as paid, less refunds. Anything you added by hand isn't counted.
             {#if payBy}Payment is due by {shortDate(payBy)}.{/if}
         </p>
     </div>

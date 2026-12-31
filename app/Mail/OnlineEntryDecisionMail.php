@@ -19,7 +19,7 @@ class OnlineEntryDecisionMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    /** @param  string  $decision  accepted, sent_back, declined, change_declined or removed */
+    /** @param  string  $decision  accepted, sent_back, changes_allowed, declined, change_declined or removed */
     public function __construct(public OnlineEntry $entry, public string $decision) {}
 
     public function envelope(): Envelope
@@ -29,6 +29,7 @@ class OnlineEntryDecisionMail extends Mailable implements ShouldQueue
         return new Envelope(replyTo: array_filter([$this->entry->getCompetition->entryForm?->contact_email]), subject: match ($this->decision) {
             'accepted' => "Your entry for {$name} has been accepted",
             'sent_back' => "Your entry for {$name} needs changes",
+            'changes_allowed' => "You can change your entry for {$name}",
             'declined' => "Your entry for {$name} has been declined",
             'change_declined' => "The changes to your entry for {$name} were declined",
             'removed' => "Your entry for {$name} has been withdrawn",

@@ -328,7 +328,7 @@
             <section class={section} aria-labelledby="ef-reminders">
                 <h3 id="ef-reminders" class={heading}>Reminder emails</h3>
                 <p class={lead}>Sent between 09:00 and 20:00. People can turn off their own.</p>
-                <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it." />
+                <Switch name="remind_unsent" label="Entries not sent" checked={form.remind_unsent} hint="7 days and 1 day before entries close, to anyone who hasn't sent theirs, or their changes to it. Also 3 days after you allow changes to an accepted entry, if they've started some but not sent them." />
                 <Switch name="remind_sent_back" label="Entries you sent back" checked={form.remind_sent_back} hint="After 3 days, and 1 day before entries close, if they haven't sent it again." />
                 <Switch name="remind_waiting" label="Entries to review" checked={form.remind_waiting} hint="To everyone who can review entries, once a day at most, when something new is waiting." />
                 <Switch name="remind_closed" label="When entries close" checked={form.remind_closed} hint="To everyone who can review entries, with what's waiting." />

@@ -429,6 +429,80 @@ class OnlineEntryReviewTest extends TestCase
         $this->assertSame(0, Club::count());
     }
 
+    private function close(): void
+    {
+        $this->form->forceFill(['closes_at' => now()->subHour()])->save();
+        $this->comp->unsetRelations();
+    }
+
+    public function test_changes_are_allowed_after_entries_close(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->decide($entry);
+        // while entries are open they can already change it
+        $this->decide($entry, 'allow_changes')->assertSessionHasErrors('revision');
+
+        $this->close();
+        $this->assertFalse($entry->refresh()->canEdit());
+        $this->assertTrue($this->page($entry)['entry']['canAllowChanges']);
+        $this->decide($entry, 'allow_changes')->assertSessionHasNoErrors();
+        $this->decide($entry, 'allow_changes')->assertSessionHasErrors('revision'); // a double click
+        Mail::assertQueued(OnlineEntryDecisionMail::class, fn ($mail) => $mail->decision === 'changes_allowed');
+
+        // it stays accepted, and they can send one change
+        $entry->refresh();
+        $this->assertSame('accepted', $entry->status);
+        $this->assertTrue($entry->canEdit() && $entry->canWithdraw());
+        $this->send($this->bath(['name' => 'Z']), $entry);
+        $this->assertSame('sent', $entry->refresh()->status);
+        $this->assertFalse($entry->canEdit());
+        $this->assertSame('A', $this->team()->team);
+        $this->decide($entry)->assertSessionHasNoErrors();
+        $this->assertSame('Z', CompetitionTeam::sole()->team);
+        $this->assertFalse($entry->refresh()->canEdit());
+    }
+
+    public function test_an_entry_opened_for_changes_can_be_withdrawn(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->decide($entry);
+        $this->close();
+        $this->decide($entry, 'allow_changes', ['note' => 'Until Friday']);
+        $this->actingAs($this->entrant)->get(route('manage.my_entries.show', $entry))
+            ->assertInertia(fn (Assert $page) => $page->where('entry.changesAllowed', true)->where('entry.note', 'Until Friday'));
+
+        $this->post(route('manage.my_entries.withdraw', $entry))->assertSessionHasNoErrors();
+        $entry->refresh();
+        $this->assertSame(['withdrawn', null], [$entry->status, $entry->changes_allowed_at]);
+        // still in until that's accepted
+        $this->assertSame(1, CompetitionTeam::count());
+        $this->decide($entry)->assertSessionHasNoErrors();
+        $this->assertSame(0, CompetitionTeam::count());
+    }
+
+    public function test_allowing_changes_can_be_stopped(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->decide($entry);
+        $this->close();
+        $this->decide($entry, 'stop_changes')->assertSessionHasErrors('revision');
+        $this->decide($entry, 'allow_changes', ['note' => 'Until Friday']);
+        $this->decide($entry, 'stop_changes')->assertSessionHasNoErrors();
+
+        $entry->refresh();
+        $this->assertSame(['accepted', null, false], [$entry->status, $entry->note, $entry->canEdit()]);
+    }
+
+    public function test_changes_arent_allowed_unless_accepted_or_once_its_over(): void
+    {
+        $entry = $this->send($this->bath());
+        $this->close();
+        $this->decide($entry, 'allow_changes')->assertSessionHasErrors('revision');
+        $this->decide($entry)->assertSessionHasNoErrors();
+        $this->comp->forceFill(['when' => now()->subDays(2)])->save();
+        $this->decide($entry, 'allow_changes')->assertSessionHasErrors('revision');
+    }
+
     public function test_declining_a_change_keeps_what_was_accepted(): void
     {
         $entry = $this->send($this->bath());
@@ -448,7 +522,7 @@ class OnlineEntryReviewTest extends TestCase
         $entry = $this->send($this->bath());
         $this->decide($entry, 'send_back', ['note' => 'Who is Sam?']);
 
-        foreach (['accepted', 'sent_back', 'declined', 'change_declined', 'removed'] as $decision) {
+        foreach (['accepted', 'sent_back', 'changes_allowed', 'declined', 'change_declined', 'removed'] as $decision) {
             $mail = new OnlineEntryDecisionMail($entry->refresh(), $decision);
             $this->assertStringNotContainsString('Sam', $mail->render());
             $this->assertStringContainsString('Entry Champs', $mail->envelope()->subject);

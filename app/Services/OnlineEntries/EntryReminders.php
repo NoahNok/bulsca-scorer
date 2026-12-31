@@ -98,7 +98,12 @@ class EntryReminders
             $planned = $form->remind_sent_back ? [['sent_back', $since, 3], ['sent_back_closing', $form->closes_at, -1]] : [];
         } elseif ($entry->status === 'draft' || (in_array($entry->status, ['sent', 'accepted']) && $entry->hasUnsentChanges())) {
             $since = $entry->unsent_since ?? $entry->created_at;
-            $planned = $form->remind_unsent ? [['unsent_week', $form->closes_at, -7], ['unsent_day', $form->closes_at, -1]] : [];
+            $planned = $form->remind_unsent ? [
+                ['unsent_week', $form->closes_at, -7],
+                ['unsent_day', $form->closes_at, -1],
+                // entries have closed, and an Organiser let them change it
+                ['unsent_allowed', $entry->changes_allowed_at, 3],
+            ] : [];
         } else {
             return [];
         }
