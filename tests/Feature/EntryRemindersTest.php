@@ -189,6 +189,20 @@ class EntryRemindersTest extends TestCase
         Mail::assertSent(OnlineEntryReminderMail::class, fn ($mail) => str_contains($mail->render(), 'Entries have closed, but'));
     }
 
+    public function test_changes_allowed_after_closing_are_reminded_once_started(): void
+    {
+        $entry = $this->draft();
+        $this->send($entry);
+        $entry->refresh()->update(['status' => 'accepted', 'accepted_revision' => $entry->latestRevision->id, 'changes_allowed_at' => '2026-06-22 12:00:00']);
+        // nothing changed, so there's nothing to send
+        $this->assertRemindersBy('2026-06-25 12:00:00', 0);
+
+        Carbon::setTestNow('2026-06-23 12:00:00');
+        $this->actingAs($this->entrant)->put(route('manage.my_entries.update', $entry), ['items' => $this->items('Alex')])->assertOk();
+        $this->assertRemindersBy('2026-06-25 12:00:00', 1);
+        Mail::assertSent(OnlineEntryReminderMail::class, fn ($mail) => str_contains($mail->render(), 'Entries have closed, but'));
+    }
+
     public function test_nothing_after_sending_withdrawing_or_the_competition(): void
     {
         $entry = $this->draft();

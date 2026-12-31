@@ -147,6 +147,8 @@ class MyEntriesController extends Controller
                 'inCompetition' => $entry->accepted_revision !== null,
                 'canEdit' => $entry->canEdit(),
                 'canWithdraw' => $entry->canWithdraw(),
+                'changesAllowed' => $entry->changes_allowed_at !== null,
+                'over' => $comp->isOver(),
                 'answersDeleted' => $entry->answers_deleted_at !== null,
                 'namesRemoved' => $entry->names_removed_at !== null,
                 'canRemoveNames' => $entry->canRemoveNames(),
@@ -313,6 +315,7 @@ class MyEntriesController extends Controller
             $entry->status = 'sent';
             $entry->unsent_since = null;
             $entry->waiting_since = now();
+            $entry->changes_allowed_at = null;
             $entry->note = null;
             $entry->save();
 
@@ -338,6 +341,7 @@ class MyEntriesController extends Controller
 
             $entry->status = 'withdrawn';
             $entry->waiting_since = now();
+            $entry->changes_allowed_at = null;
             $entry->note = null;
             $entry->save();
             $entry->getCompetition->recordActivity('ONLINE_ENTRY_WITHDRAWN', 'Withdrew an online entry', related: $entry->getCompetition);

@@ -277,6 +277,60 @@ class FinanceTest extends TestCase
         }
     }
 
+    private function refund(OnlineEntry $entry, int $paid, string $amount, array $more = [])
+    {
+        return $this->actingAs($this->treasurer)->post(
+            route('manage.competitions.finance.refunds.store', [$this->comp, $entry]),
+            ['paid' => $paid, 'amount' => $amount, 'paid_on' => '2026-06-01', ...$more],
+        );
+    }
+
+    public function test_a_refund_comes_off_whats_been_paid(): void
+    {
+        $entry = $this->send(1);
+        $this->decide('accept', $entry);
+        $this->pay($entry, 2500, '30');
+
+        $this->refund($entry, 3000, '5', ['note' => 'Bank transfer'])->assertSessionHasNoErrors();
+        $this->refund($entry, 3000, '5')->assertSessionHasErrors('balance'); // a double click
+        $this->assertMoney($entry, [2500, 2500, 0, 'paid'], [2500, 2500, 0, 0]);
+        $this->actingAs($this->entrant)->get(route('manage.my_entries.show', $entry))->assertInertia(fn (Assert $page) => $page
+            ->where('payment.payments.1.amount', -500)->missing('payment.payments.1.note'));
+
+        // the payment can't go while some of it has been given back
+        [$payment, $refund] = OnlineEntryPayment::orderBy('id')->get()->all();
+        $reverse = fn ($payment) => $this->actingAs($this->treasurer)->post(route('manage.competitions.finance.payments.reverse', [$this->comp, $entry, $payment->id]));
+        $reverse($payment)->assertSessionHasErrors('payment');
+        $reverse($refund)->assertSessionHasNoErrors();
+        $this->assertMoney($entry, [2500, 3000, -500, 'overpaid']);
+        $reverse($payment)->assertSessionHasNoErrors();
+        $this->assertMoney($entry, [2500, 0, 2500, 'unpaid']);
+
+        $activity = Activity::where('activity', 'REFUND_RECORDED')->sole();
+        $this->assertStringNotContainsString('Hidden', $activity->description);
+    }
+
+    public function test_bad_refunds_are_refused(): void
+    {
+        $entry = $this->send(1);
+        $this->refund($entry, 0, '5')->assertSessionHasErrors('amount');
+        $this->pay($entry, 2500, '10');
+
+        foreach (['', '0', '-5', '10.01', 'ten'] as $amount) {
+            $this->refund($entry, 1000, $amount)->assertSessionHasErrors('amount');
+        }
+        $this->refund($entry, 1000, '5', ['paid_on' => '2026-06-02'])->assertSessionHasErrors('paid_on');
+        $reviewer = User::factory()->create();
+        $this->comp->addAccount($reviewer, ['teams']);
+        $this->actingAs($reviewer)->post(route('manage.competitions.finance.refunds.store', [$this->comp, $entry]), ['paid' => 1000, 'amount' => '5', 'paid_on' => '2026-06-01'])
+            ->assertForbidden();
+        $this->assertSame(1, OnlineEntryPayment::count());
+
+        // all of it is fine
+        $this->refund($entry, 1000, '10')->assertSessionHasNoErrors();
+        $this->assertMoney($entry, [2500, 0, 2500, 'unpaid']);
+    }
+
     public function test_balances_follow_changes_declining_and_withdrawing(): void
     {
         $entry = $this->send(2);

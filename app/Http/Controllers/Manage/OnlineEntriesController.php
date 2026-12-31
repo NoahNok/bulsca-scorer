@@ -73,6 +73,7 @@ class OnlineEntriesController extends Controller
                 'needsReview' => $entry->needsReview(),
                 'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
+                'changesAllowed' => $entry->changes_allowed_at !== null,
                 'reasons' => $reasons,
                 'payment' => $seesPayments ? (new EntryBalance($entry))->status() : null,
                 'url' => route('manage.competitions.online_entries.show', [$comp, $entry]),
@@ -116,6 +117,8 @@ class OnlineEntriesController extends Controller
                 'needsReview' => $needsReview,
                 'namesRemoved' => $entry->names_removed_at !== null,
                 'inCompetition' => $entry->accepted_revision !== null,
+                'canAllowChanges' => $entry->canAllowChanges(),
+                'changesAllowed' => $entry->changes_allowed_at !== null,
                 'accounts' => $entry->accounts->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]),
             ],
             'items' => $review->items(),
@@ -215,11 +218,42 @@ class OnlineEntriesController extends Controller
             // a declined or accepted one too, so a decision can be undone or a mistake put right
             $this->refuseUnless(in_array($entry->status, ['sent', 'accepted', 'declined']));
 
-            $entry->update(['status' => 'sent_back', 'note' => $note, 'sent_back_at' => now()]);
+            $entry->update(['status' => 'sent_back', 'note' => $note, 'sent_back_at' => now(), 'changes_allowed_at' => null]);
             $this->record($entry, 'ONLINE_ENTRY_SENT_BACK', 'Sent back an online entry', 'sent_back');
         });
 
         return redirect()->route('manage.competitions.online_entries', $comp)->with('success', 'Entry sent back');
+    }
+
+    /**
+     * Lets an Entrant change an accepted entry once, or withdraw it, after entries have closed. It stays accepted,
+     * as it was, until an Organiser accepts what they send.
+     */
+    public function allowChanges(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null;
+
+        $this->decide($request, $comp, $entry, function (OnlineEntry $entry) use ($note) {
+            $this->refuseUnless($entry->canAllowChanges());
+
+            $entry->update(['changes_allowed_at' => now(), 'note' => $note]);
+            $this->record($entry, 'ONLINE_ENTRY_CHANGES_ALLOWED', 'Allowed changes to an online entry', 'changes_allowed');
+        });
+
+        return back()->with('success', 'Changes allowed');
+    }
+
+    /** Before they've sent any. Anything they've started stays in their draft */
+    public function stopChanges(Request $request, Competition $comp, OnlineEntry $entry): RedirectResponse
+    {
+        $this->decide($request, $comp, $entry, function (OnlineEntry $entry) {
+            $this->refuseUnless($entry->status === 'accepted' && $entry->changes_allowed_at !== null);
+
+            $entry->update(['changes_allowed_at' => null, 'note' => null]);
+            $entry->getCompetition->recordActivity('ONLINE_ENTRY_CHANGES_STOPPED', 'Stopped allowing changes to an online entry', related: $entry->getCompetition);
+        });
+
+        return back()->with('success', 'Changes stopped');
     }
 
     /** Declining a change to one that's in the competition leaves it there as it was accepted */

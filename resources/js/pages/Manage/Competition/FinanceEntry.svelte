@@ -1,7 +1,8 @@
 <!--
     One Online entry's money (manage.competitions.finance.show), under Finance in CompetitionLayout: what it
-    comes to, the Payments recorded for it, and beside them recording one or reminding whoever sent it. Payments
-    can be recorded before it's accepted. They're never edited, only reversed.
+    comes to, the Payments recorded for it, and beside them recording one, or a refund (a Payment below
+    nothing), and reminding whoever sent it. Payments can be recorded before it's accepted. They're never
+    edited, only reversed.
 -->
 <script lang="ts">
     import { confirm } from "@/lib/confirm";
@@ -19,6 +20,7 @@
     import { finance } from "@/routes/manage/competitions";
     import { remind as remindRoute } from "@/routes/manage/competitions/finance";
     import { reverse, store } from "@/routes/manage/competitions/finance/payments";
+    import { store as storeRefund } from "@/routes/manage/competitions/finance/refunds";
     import { Form, Link, router } from "@inertiajs/svelte";
 
     let {
@@ -60,7 +62,10 @@
     let dialog = $state<HTMLDialogElement>()!;
     let opened = $state(0);
 
-    function openPartPaid() {
+    let refunding = $state(false);
+
+    function open(refund: boolean) {
+        refunding = refund;
         opened++;
         dialog.showModal();
     }
@@ -75,14 +80,16 @@
         router.post(store(target), { balance: payment.balance }, { ...during, onError: changed });
     }
 
+    const describe = (amount: number) => `${money(Math.abs(amount))} ${amount < 0 ? "refund" : "payment"}`;
+
     async function undo(made: (typeof payments)[number]) {
         const ok = await confirm({
-            title: `Reverse this ${money(made.amount)} payment?`,
-            description: "It stops counting towards what they've paid, but stays on the list as reversed.",
+            title: `Reverse this ${describe(made.amount)}?`,
+            description: `It stops counting ${made.amount < 0 ? "against" : "towards"} what they've paid, but stays on the list as reversed.`,
             confirmLabel: "Reverse",
             confirmVariant: "danger",
         });
-        if (ok) router.post(reverse({ ...target, payment: made.id }), {}, during);
+        if (ok) router.post(reverse({ ...target, payment: made.id }), {}, { ...during, onError: (errors) => toastError("Not reversed", errors.payment) });
     }
 
     function sendReminder() {
@@ -114,7 +121,7 @@
         {/if}
         {#if payment.balance < 0}
             <Alert tone="warning" title="Overpaid by {money(-payment.balance)}">
-                {entry.status === "declined" || entry.status === "withdrawn" ? "They don't owe anything for this entry now. " : ""}Once you've paid it back, reverse the payment here{payment.total > 0 ? " and record what you kept" : ""}.
+                {entry.status === "declined" || entry.status === "withdrawn" ? "They don't owe anything for this entry now. " : ""}Once you've paid it back, record the refund here.
             </Alert>
         {/if}
     </div>
@@ -139,10 +146,11 @@
                         <div class="min-w-0">
                             <p class="font-bold tabular-nums">
                                 {#if made.reversed}
-                                    <s class="text-v2-muted">{money(made.amount)}</s> <span class="v2-badge ml-1">Reversed</span>
+                                    <s class="text-v2-muted">{money(Math.abs(made.amount))}</s> <span class="v2-badge ml-1">Reversed</span>
                                 {:else}
-                                    {money(made.amount)}
+                                    {money(Math.abs(made.amount))}
                                 {/if}
+                                {#if made.amount < 0}<span class="v2-badge ml-1">Refund</span>{/if}
                                 <span class="ml-1 font-normal text-v2-muted">{shortDate(made.paidOn)}</span>
                             </p>
                             {#if made.note}<p class="text-[0.9375rem] wrap-anywhere">{made.note}</p>{/if}
@@ -150,7 +158,7 @@
                             {#if made.reversed}<p class="text-sm wrap-anywhere text-v2-muted">Reversed {made.reversed}</p>{/if}
                         </div>
                         {#if !made.reversed}
-                            <button type="button" class="v2-btn v2-btn-sm shrink-0" disabled={processing} aria-label="Reverse the {money(made.amount)} payment" onclick={() => undo(made)}>Reverse</button>
+                            <button type="button" class="v2-btn v2-btn-sm shrink-0" disabled={processing} aria-label="Reverse the {describe(made.amount)}" onclick={() => undo(made)}>Reverse</button>
                         {/if}
                     </li>
                 {/each}
@@ -167,7 +175,10 @@
                 {#if payment.balance > 0}
                     <button type="button" class="v2-btn v2-btn-primary" disabled={processing} onclick={markPaid}>Mark {money(payment.balance)} as paid</button>
                 {/if}
-                <button type="button" class="v2-btn" disabled={processing} onclick={openPartPaid}>{payment.balance > 0 ? "Part paid…" : "Record another payment…"}</button>
+                <button type="button" class="v2-btn" disabled={processing} onclick={() => open(false)}>{payment.balance > 0 ? "Part paid…" : "Record another payment…"}</button>
+                {#if payment.paid > 0}
+                    <button type="button" class="v2-btn" disabled={processing} onclick={() => open(true)}>Record refund…</button>
+                {/if}
             </div>
         </section>
         {#if remind.asks}
@@ -196,26 +207,27 @@
 </SidebarPage>
 
 <dialog bind:this={dialog} class="v2-modal" aria-labelledby="fe-part-title" onclick={closeOnBackdrop}>
-    <h2 id="fe-part-title">Record a payment</h2>
+    <h2 id="fe-part-title">{refunding ? "Record a refund" : "Record a payment"}</h2>
+    {#if refunding}<p>Money you've given back to them. We don't send it for you. They've paid {money(payment.paid)}.</p>{/if}
     {#key opened}
         <Form
-            action={store(target)}
+            action={(refunding ? storeRefund : store)(target)}
             options={{ preserveScroll: true, preserveState: true }}
-            transform={(data) => ({ ...data, balance: payment.balance })}
+            transform={(data) => ({ ...data, ...(refunding ? { paid: payment.paid } : { balance: payment.balance }) })}
             onSuccess={() => dialog.close()}
             onError={changed}
         >
             {#snippet children({ errors, processing: saving })}
                 <div class="mt-5 grid gap-4 *:mt-0 sm:grid-cols-2">
-                    <Field id="fe-amount" name="amount" label="Amount" inputmode="decimal" placeholder="0.00" required autocomplete="off" hint="In pounds." error={errors.amount} />
-                    <Field id="fe-paid_on" name="paid_on" type="date" label="Paid on" value={today} max={today} required error={errors.paid_on} />
+                    <Field id="fe-amount" name="amount" label="Amount" inputmode="decimal" placeholder="0.00" value={refunding && payment.balance < 0 ? (Math.min(-payment.balance, payment.paid) / 100).toFixed(2) : ""} required autocomplete="off" hint="In pounds." error={errors.amount} />
+                    <Field id="fe-paid_on" name="paid_on" type="date" label={refunding ? "Refunded on" : "Paid on"} value={today} max={today} required error={errors.paid_on} />
                 </div>
                 <div class="mt-4">
                     <Field id="fe-note" name="note" label="Note (optional)" maxlength={200} autocomplete="off" placeholder="Bank transfer" hint="Only people with access to Finance see this." error={errors.note} />
                 </div>
                 <div class="mt-6 flex flex-wrap justify-end gap-2">
                     <button type="button" class="v2-btn" onclick={() => dialog.close()}>Cancel</button>
-                    <button type="submit" class="v2-btn v2-btn-primary" disabled={saving}>Record payment</button>
+                    <button type="submit" class="v2-btn v2-btn-primary" disabled={saving}>{refunding ? "Record refund" : "Record payment"}</button>
                 </div>
             {/snippet}
         </Form>

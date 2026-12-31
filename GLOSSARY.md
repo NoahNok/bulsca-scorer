@@ -147,6 +147,10 @@ _Avoid_: Custom field, extra
 An amount an Organiser records as received for an Online entry, accepted or not. The site doesn't take money. It's never edited or deleted, only reversed.
 _Avoid_: Transaction
 
+**Refund**:
+An amount an Organiser records as given back for an Online entry. It comes off what's been paid, and never more than that. Reversing is for a mistake, not for giving money back.
+_Avoid_: Repayment, reversal
+
 ### On the day
 
 **Announcement**:

@@ -28,6 +28,8 @@
         /** By whoever sent it, once the competition was over, so it can't be reviewed any more */
         namesRemoved: boolean;
         inCompetition: boolean;
+        /** Accepted, and an Organiser let them change it after entries closed */
+        changesAllowed: boolean;
         /** Why Accept all would leave it */
         reasons: string[];
         /** Null when they can't open Finance */
@@ -138,6 +140,7 @@
                 <td>
                     <span class="flex flex-wrap items-center justify-end gap-2">
                         {#if entry.inCompetition && entry.status === "sent"}<span class="v2-badge is-provisional">Changes</span>{/if}
+                        {#if entry.changesAllowed}<span class="v2-badge">Changes allowed</span>{/if}
                         {#if entry.namesRemoved}<span class="v2-badge">Names removed</span>{/if}
                         {#if entry.payment && entry.payment !== "nothing"}<PaymentBadge status={entry.payment} />{/if}
                         <OnlineEntryBadge status={entry.status} />

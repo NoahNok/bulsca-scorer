@@ -18,9 +18,9 @@ class OnlineEntry extends Model
     /** draft has never been sent. A change to one that has leaves the status alone until it's sent again */
     public const STATUSES = ['draft', 'sent', 'sent_back', 'accepted', 'declined', 'withdrawn'];
 
-    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at'];
+    protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at', 'changes_allowed_at'];
 
-    protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'unsent_since' => 'datetime', 'waiting_since' => 'datetime', 'names_removed_at' => 'datetime'];
+    protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'changes_allowed_at' => 'datetime', 'unsent_since' => 'datetime', 'waiting_since' => 'datetime', 'names_removed_at' => 'datetime'];
 
     protected $attributes = ['status' => 'draft'];
 
@@ -100,7 +100,7 @@ class OnlineEntry extends Model
         return $user !== null && $this->accounts()->whereKey($user->id)->exists();
     }
 
-    /** Until the form closes, or after that if an Organiser sent it back */
+    /** Until the form closes, or after that if an Organiser sent it back or allowed changes */
     public function canEdit(): bool
     {
         if ($this->status === 'declined' || $this->names_removed_at || $this->answers_deleted_at) {
@@ -109,7 +109,14 @@ class OnlineEntry extends Model
 
         $form = $this->getCompetition->entryForm;
 
-        return $form?->isOpen() || ($this->status === 'sent_back' && $form?->status() === 'closed');
+        return $form?->isOpen() || ($form?->status() === 'closed' && ($this->status === 'sent_back' || $this->changes_allowed_at !== null));
+    }
+
+    /** Whether an Organiser can let its Entrant change an accepted entry, or withdraw it, now that entries have closed */
+    public function canAllowChanges(): bool
+    {
+        return $this->status === 'accepted' && !$this->names_removed_at && !$this->answers_deleted_at && !$this->changes_allowed_at
+            && $this->getCompetition->entryForm?->status() === 'closed' && !$this->getCompetition->isOver();
     }
 
     /** Once the competition is over and its form isn't open, as nothing can be done with it after. A draft that was never sent is deleted instead */
