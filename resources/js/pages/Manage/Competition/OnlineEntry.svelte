@@ -274,9 +274,9 @@
             </section>
         {/if}
         <section class="mt-8" aria-labelledby="oe-from">
-            <h3 id="oe-from" class={heading}>Sent by</h3>
+            <h3 id="oe-from" class={heading}>{entry.accounts.length > 1 ? "Managed by" : "Sent by"}</h3>
             {#each entry.accounts as account (account.id)}
-                <p class="font-semibold wrap-anywhere">{account.name}</p>
+                <p class="mt-3 font-semibold wrap-anywhere first-of-type:mt-0">{account.name}</p>
                 <a href="mailto:{account.email}" class="v2-link text-sm wrap-anywhere">{account.email}</a>
             {/each}
         </section>

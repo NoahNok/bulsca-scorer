@@ -18,6 +18,9 @@ class OnlineEntry extends Model
     /** draft has never been sent. A change to one that has leaves the status alone until it's sent again */
     public const STATUSES = ['draft', 'sent', 'sent_back', 'accepted', 'declined', 'withdrawn'];
 
+    /** On one entry, counting invites */
+    public const MOST_PEOPLE = 10;
+
     protected $fillable = ['competition', 'status', 'draft', 'accepted_revision', 'note', 'sent_back_at', 'changes_allowed_at'];
 
     protected $casts = ['draft' => 'array', 'answers' => 'array', 'answers_deleted_at' => 'datetime', 'sent_back_at' => 'datetime', 'changes_allowed_at' => 'datetime', 'unsent_since' => 'datetime', 'waiting_since' => 'datetime', 'names_removed_at' => 'datetime'];
@@ -50,6 +53,12 @@ class OnlineEntry extends Model
         return $this->belongsToMany(User::class, 'online_entry_accounts', 'online_entry', 'user')
             ->withPivot('role', 'reminders')
             ->withTimestamps();
+    }
+
+    /** People asked to help who haven't answered */
+    public function invites()
+    {
+        return $this->hasMany(OnlineEntryInvite::class, 'online_entry');
     }
 
     public function revisions()
@@ -115,6 +124,24 @@ class OnlineEntry extends Model
         return $user !== null && $this->accounts()->whereKey($user->id)->exists();
     }
 
+    /** The one who manages who else is on it. Everyone else on it is a helper */
+    public function isOwnedBy(?User $user): bool
+    {
+        return $user !== null && $this->accounts()->wherePivot('role', 'owner')->whereKey($user->id)->exists();
+    }
+
+    /** Whether more people can be asked to help */
+    public function canShare(): bool
+    {
+        return !$this->names_removed_at && !$this->getCompetition->isOver();
+    }
+
+    /** What's in the draft now, to tell whether it's changed since a page was opened */
+    public function draftVersion(): string
+    {
+        return md5(json_encode([$this->draft, $this->answers ?? []]));
+    }
+
     /** Until the form closes, or after that if an Organiser sent it back or allowed changes */
     public function canEdit(): bool
     {
@@ -168,6 +195,7 @@ class OnlineEntry extends Model
     {
         $this->draft = $revision->content;
         $this->answers = $revision->answers;
+        $this->draft_editor = null;
     }
 
     /** Deletes what everyone answered, in every version. Names stay, and so does what it came to */

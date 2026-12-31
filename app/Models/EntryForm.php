@@ -31,6 +31,7 @@ class EntryForm extends Model
 
     protected $attributes = [
         'enabled' => false,
+        'show_enter' => true,
         'enters' => 'club',
         'ask_competitors' => true,
         'ask_leagues' => true,
@@ -45,6 +46,7 @@ class EntryForm extends Model
 
     protected $casts = [
         'enabled' => 'boolean',
+        'show_enter' => 'boolean',
         'opens_at' => 'datetime',
         'closes_at' => 'datetime',
         'club_price' => 'integer',

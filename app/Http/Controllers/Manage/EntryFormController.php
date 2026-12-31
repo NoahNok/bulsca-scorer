@@ -26,7 +26,7 @@ class EntryFormController extends Controller
         return Inertia::render('Manage/Competition/EntryForm', [
             'competition' => CompetitionHeader::for($comp),
             'form' => [
-                ...$form->only(['enabled', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'contact_email', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_waiting', 'remind_closed', 'remind_payment', 'how_to_pay', 'keep_months']),
+                ...$form->only(['enabled', 'show_enter', 'enters', 'ask_competitors', 'ask_leagues', 'ask_seeds', 'intro', 'contact_email', 'club_limit', 'team_limit', 'competitor_limit', 'code', 'remind_unsent', 'remind_sent_back', 'remind_waiting', 'remind_closed', 'remind_payment', 'how_to_pay', 'keep_months']),
                 'club_price' => Money::toInput($form->club_price),
                 'team_price' => Money::toInput($form->team_price),
                 'competitor_price' => Money::toInput($form->competitor_price),
@@ -38,6 +38,8 @@ class EntryFormController extends Controller
             'link' => RouteHelpers::mainRoute('landing.competition.enter', $comp->getSlug()),
             // reloaded on its own to generate another
             'newCode' => EntryForm::generateCode(),
+            // a private one has no public pages to put a button on
+            'isPublic' => (bool) $comp->show_competition,
             'usesSeeds' => (bool) $comp->use_seeds,
             // who enters can't change under entries already being filled in
             'started' => $comp->onlineEntries()->exists(),
@@ -64,12 +66,13 @@ class EntryFormController extends Controller
 
         return Inertia::render('Manage/Entering/Edit', [
             ...MyEntriesController::formProps($form, $comp),
-            'entry' => ['id' => '', 'reference' => EntryForm::generateCode(5), 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'answersDeleted' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
+            'entry' => ['id' => '', 'version' => '', 'sentBy' => null, 'isOwner' => true, 'reference' => EntryForm::generateCode(5), 'status' => 'draft', 'note' => null, 'inCompetition' => false, 'canEdit' => true, 'canWithdraw' => false, 'namesRemoved' => false, 'answersDeleted' => false, 'canRemoveNames' => false, 'unsentChanges' => false, 'sentAt' => null],
             'items' => (new EntryContent($form, $comp))->blank(),
             'answers' => [],
             'sent' => null,
             'payment' => null,
             'copied' => null,
+            'people' => null,
             'remindersUrl' => null,
             'preview' => true,
         ]);

@@ -34,7 +34,7 @@ class MyEntriesController extends Controller
 {
     public function index(Request $request): Response
     {
-        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision', 'payments')->get()
+        $entries = $request->user()->onlineEntries()->with('getCompetition', 'latestRevision', 'acceptedRevision', 'payments', 'accounts')->get()
             ->sortByDesc(fn (OnlineEntry $entry) => $entry->getCompetition->when)
             ->map(fn (OnlineEntry $entry) => [
                 'id' => $entry->id,
@@ -43,6 +43,8 @@ class MyEntriesController extends Controller
                 'status' => $entry->status,
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'toPay' => (new EntryBalance($entry))->toPay(),
+                // whose they're helping with. Null for their own
+                'helping' => ($owner = $entry->accounts->firstWhere('pivot.role', 'owner')) && !$owner->is($request->user()) ? $owner->name : null,
                 'url' => route('manage.my_entries.show', $entry),
             ])
             ->values();
@@ -137,12 +139,15 @@ class MyEntriesController extends Controller
 
         $comp = $entry->getCompetition;
         $form = $comp->entryForm;
+        $isOwner = $entry->isOwnedBy($request->user());
 
         return Inertia::render('Manage/Entering/Edit', [
             ...self::formProps($form, $comp),
             'entry' => [
                 'id' => $entry->id,
                 'reference' => $entry->reference,
+                'version' => $entry->draftVersion(),
+                'isOwner' => $isOwner,
                 'status' => $entry->status,
                 'note' => $entry->note,
                 'inCompetition' => $entry->accepted_revision !== null,
@@ -152,14 +157,17 @@ class MyEntriesController extends Controller
                 'over' => $comp->isOver(),
                 'answersDeleted' => $entry->answers_deleted_at !== null,
                 'namesRemoved' => $entry->names_removed_at !== null,
-                'canRemoveNames' => $entry->canRemoveNames(),
+                'canRemoveNames' => $isOwner && $entry->canRemoveNames(),
                 'unsentChanges' => $entry->hasUnsentChanges(),
                 'sentAt' => $entry->latestRevision ? EntryForm::inWords($entry->latestRevision->created_at) : null,
+                // only when it could have been someone else
+                'sentBy' => $entry->accounts->count() > 1 ? User::find($entry->latestRevision?->user)?->name : null,
             ],
             'items' => $entry->draft,
             'answers' => $entry->answers ?? [],
             'sent' => $this->standing($entry),
             'payment' => $this->payment($entry),
+            'people' => EntryPeopleController::props($entry, $request->user()),
             // only straight after copying a past entry into it
             'copied' => session('copied'),
             'remindersUrl' => EntryReminders::settingsUrl($entry, $request->user()),
@@ -225,7 +233,9 @@ class MyEntriesController extends Controller
 
         DB::transaction(function () use ($request, $entry) {
             $entry = $this->lockForEditing($entry);
+            abort_if($this->changedElsewhere($request, $entry), 409);
             $content = $this->content($entry);
+            $entry->draft_editor = $this->editor($request);
             $entry->draft = $content->clean($request->input('items'));
             $entry->answers = $content->cleanAnswers($request->input('answers'));
             $entry->unsent_since = $entry->hasUnsentChanges() ? ($entry->unsent_since ?? now()) : null;
@@ -279,6 +289,10 @@ class MyEntriesController extends Controller
             $entry = $this->lockForEditing($entry);
             $content = $this->content($entry);
 
+            if ($this->changedElsewhere($request, $entry)) {
+                throw ValidationException::withMessages(['changed' => 'This entry has been changed somewhere else since you opened it.']);
+            }
+
             // the page sends what it shows, so a save still on its way can't be missed
             $items = $content->clean($request->input('items'));
             $answers = $content->cleanAnswers($request->input('answers'));
@@ -288,6 +302,7 @@ class MyEntriesController extends Controller
             }
 
             $entry->draft = $items;
+            $entry->draft_editor = $this->editor($request);
             $entry->answers = $answers;
 
             // already sent exactly this, from a double click, or accepted as it is
@@ -326,7 +341,9 @@ class MyEntriesController extends Controller
         });
 
         if ($sent) {
-            Mail::to($request->user())->send(new OnlineEntryReceivedMail($entry));
+            foreach ($entry->accounts as $user) {
+                Mail::to($user)->send(new OnlineEntryReceivedMail($entry));
+            }
         }
 
         return back()->with('success', 'Entry sent');
@@ -373,9 +390,9 @@ class MyEntriesController extends Controller
     {
         $this->authorizeEntry($request, $entry);
 
-        DB::transaction(function () use ($entry) {
+        DB::transaction(function () use ($request, $entry) {
             $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
-            abort_unless($entry->canRemoveNames(), 403);
+            abort_unless($entry->isOwnedBy($request->user()) && $entry->canRemoveNames(), 403);
             $entry->removeNames();
         });
 
@@ -387,9 +404,9 @@ class MyEntriesController extends Controller
     {
         $this->authorizeEntry($request, $entry);
 
-        DB::transaction(function () use ($entry) {
+        DB::transaction(function () use ($request, $entry) {
             $entry = OnlineEntry::lockForUpdate()->findOrFail($entry->id);
-            abort_unless($entry->status === 'draft', 403);
+            abort_unless($entry->isOwnedBy($request->user()) && $entry->status === 'draft', 403);
             $entry->delete();
         });
 
@@ -400,6 +417,25 @@ class MyEntriesController extends Controller
     private function authorizeEntry(Request $request, OnlineEntry $entry): void
     {
         abort_unless($entry->belongsToUser($request->user()), 404);
+    }
+
+    /**
+     * Whether someone else, or another tab, has saved the draft since this page was opened, so saving would undo
+     * what they did. `editor` is this page's own id: if it saved last, nobody has.
+     */
+    private function changedElsewhere(Request $request, OnlineEntry $entry): bool
+    {
+        $editor = $this->editor($request);
+
+        return $request->filled('version') && $request->input('version') !== $entry->draftVersion()
+            && ($editor === null || $editor !== $entry->draft_editor);
+    }
+
+    private function editor(Request $request): ?string
+    {
+        $editor = $request->input('editor');
+
+        return is_string($editor) && strlen($editor) <= 32 ? $editor : null;
     }
 
     private function lockForEditing(OnlineEntry $entry): OnlineEntry

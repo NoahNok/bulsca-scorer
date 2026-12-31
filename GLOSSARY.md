@@ -128,12 +128,16 @@ _Avoid_: Registration form, sign-up
 An organisation's copy of an Entry form, to start other competitions' from. It's copied in, not linked, like a Scoring template.
 
 **Online entry**:
-What one account sends in through an Entry form. It isn't part of the competition until an Organiser accepts it.
+What an Entrant sends in through an Entry form, on their own or with Helpers. It isn't part of the competition until an Organiser accepts it.
 _Avoid_: Submission (that's a DQ or penalty), registration, application
 
 **Entrant**:
-The person whose account sends an Online entry. They may not compete themselves.
+The person whose account an Online entry belongs to. They may not compete themselves.
 _Avoid_: Competitor, contact, user
+
+**Helper**:
+Someone an Entrant has invited to their Online entry. They can change, send and withdraw it, but not manage who's on it. An Entrant can hand an entry over to one, swapping places.
+_Avoid_: Collaborator, co-owner, Organiser
 
 **Entry code**:
 An optional code of letters and digits an Organiser gives out, e.g. BULSCA123, needed to start an Online entry.
